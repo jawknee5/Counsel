@@ -1,0 +1,807 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import type { ChargeCategory, RunConfig } from "@/lib/types";
+import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/types";
+import { STATES } from "@/lib/states";
+import { matchPack, packsFor, ALL_PACKS } from "@/lib/scenarios";
+import { detectCategory, type CustomInput, type ExtractedFile } from "@/lib/custom";
+import { Panel, Rule, Wordmark } from "./ui";
+
+const STEPS = ["Jurisdiction", "Method", "Case", "Review"];
+
+export default function Intake({
+  onBegin,
+  onBack,
+  onOpenGuide,
+}: {
+  onBegin: (config: RunConfig, custom?: CustomInput) => void;
+  onBack: () => void;
+  onOpenGuide: (stateId: string) => void;
+}) {
+  const [step, setStep] = useState(0);
+  const [proSe, setProSe] = useState(false);
+  const [student, setStudent] = useState("");
+  const [stateId, setStateId] = useState("ca");
+  const [mode, setMode] = useState<"random" | "specific" | "custom">("specific");
+  const [category, setCategory] = useState<ChargeCategory>("dui");
+  const [query, setQuery] = useState("");
+  const [selectedPackId, setSelectedPackId] = useState<string>("");
+  const [customFiles, setCustomFiles] = useState<ExtractedFile[]>([]);
+  const [clientName, setClientName] = useState("");
+  const [notes, setNotes] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileLimit = 12;
+  const fileSlotsLeft = Math.max(0, fileLimit - customFiles.length);
+
+  const state = useMemo(
+    () => STATES.find((s) => s.id === stateId) ?? STATES[0],
+    [stateId],
+  );
+  const packs = packsFor(category);
+  const matched = useMemo(
+    () => (query.trim() ? matchPack(query, category) : null),
+    [query, category],
+  );
+
+  const activePack = useMemo(() => {
+    if (mode === "random") return null;
+    if (selectedPackId) {
+      const found = packs.find((p) => p.id === selectedPackId);
+      if (found) return found;
+    }
+    return matched?.pack ?? packs[0] ?? ALL_PACKS[0];
+  }, [mode, selectedPackId, packs, matched]);
+
+  function begin() {
+    const config: RunConfig = {
+      studentName: student.trim(),
+      stateId,
+      mode,
+      requestedCharge: query.trim() || notes.trim(),
+      category,
+      packId: mode === "specific" && activePack ? activePack.id : "",
+      proSe,
+    };
+    if (mode === "custom") {
+      onBegin(config, {
+        files: customFiles,
+        category,
+        clientName,
+        notes,
+        state,
+      });
+      return;
+    }
+    onBegin(config);
+  }
+
+  async function handleFiles(list: FileList | null) {
+    if (!list || list.length === 0 || uploading) return;
+    setUploadError(null);
+    setUploadNote(null);
+
+    const requested = Array.from(list);
+    const remaining = fileLimit - customFiles.length;
+    if (remaining <= 0) {
+      setUploadError("The case file is full (12 files). Remove a file to add another.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    const sameNameAndSize = (name: string, size: number) => (file: ExtractedFile) =>
+      file.name.trim().toLowerCase() === name.trim().toLowerCase() && file.size === size;
+
+    const fresh = requested.filter(
+      (file) => !customFiles.some(sameNameAndSize(file.name, file.size)),
+    );
+    const picked = fresh.slice(0, remaining);
+
+    if (picked.length === 0) {
+      setUploadNote("Those files are already in the case file.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    setUploading(true);
+    const form = new FormData();
+    picked.forEach((file) => form.append("files", file));
+    try {
+      const response = await fetch("/api/extract", { method: "POST", body: form });
+      if (!response.ok) throw new Error("Upload failed");
+      const data = (await response.json()) as {
+        files: Array<{
+          name: string;
+          type: string;
+          kind: "document" | "image" | "other";
+          text: string;
+          size: number;
+        }>;
+      };
+      const candidates: ExtractedFile[] = data.files.map((item, index) => ({
+        ...item,
+        preview: picked[index]?.type.startsWith("image/")
+          ? URL.createObjectURL(picked[index])
+          : undefined,
+      }));
+      // Drop duplicates that arrive in the same batch as well.
+      const uniqueNew = candidates.filter(
+        (item, index) =>
+          !customFiles.some(sameNameAndSize(item.name, item.size)) &&
+          candidates.findIndex(
+            (other) =>
+              other.name.trim().toLowerCase() === item.name.trim().toLowerCase() &&
+              other.size === item.size,
+          ) === index,
+      );
+      const accepted = uniqueNew.slice(0, remaining);
+      setCustomFiles((current) => [...current, ...accepted].slice(0, fileLimit));
+
+      const skipped = requested.length - accepted.length;
+      if (skipped > 0) {
+        setUploadNote(
+          `${skipped} ${skipped === 1 ? "file was" : "files were"} skipped: duplicates or the 12-file limit.`,
+        );
+      }
+
+      const combined = accepted.map((item) => item.text).join(" ");
+      if (combined.trim().length > 20) setCategory(detectCategory(combined));
+    } catch {
+      setUploadError("Could not read those files. Try smaller files or another format.");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  return (
+    <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-5xl flex-col px-6 py-8 sm:py-12">
+      <div className="flex items-center justify-between">
+        <button onClick={onBack} className="text-left" aria-label="Back to start">
+          <Wordmark small />
+        </button>
+        <div className="flex items-center gap-5">
+          <button
+            onClick={() => onOpenGuide(stateId)}
+            className="font-mono text-[10px] uppercase tracking-[0.18em] text-brass transition hover:text-[#d8b25a]"
+          >
+            Self-help guide
+          </button>
+          <button
+            onClick={onBack}
+            className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted transition hover:text-parchment"
+          >
+            Exit intake
+          </button>
+        </div>
+      </div>
+
+      {/* Progress */}
+      <div className="mt-10 flex items-center gap-3 sm:gap-4">
+        {STEPS.map((label, i) => (
+          <div key={label} className="flex flex-1 items-center gap-3">
+            <div className="flex-1">
+              <div
+                className={`h-[2px] w-full ${
+                  i <= step ? "bg-brass" : "bg-line-soft"
+                }`}
+              />
+              <div
+                className={`mt-2 font-mono text-[9px] uppercase tracking-[0.16em] ${
+                  i === step ? "text-brass" : i < step ? "text-parchment-dim" : "text-muted/60"
+                }`}
+              >
+                {String(i + 1).padStart(2, "0")} {label}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="fade-rise mt-10 flex-1">
+        {step === 0 && (
+          <div>
+            <h2 className="font-serif text-3xl text-parchment sm:text-4xl">
+              Where are you practicing?
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">
+              The simulation loads that state&apos;s statutes and criminal procedure:
+              arraignment timing, bail practice, discovery duties, and trial deadlines.
+              Pick the jurisdiction you are studying.
+            </p>
+
+            <div className="mt-7 font-mono text-[9px] uppercase tracking-[0.16em] text-brass">
+              Your role
+            </div>
+            <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
+              <button
+                onClick={() => setProSe(false)}
+                className={`rounded-md border p-4 text-left transition ${
+                  !proSe
+                    ? "border-brass bg-brass/[0.07]"
+                    : "border-line-soft bg-panel/70 hover:border-line"
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-serif text-lg text-parchment">
+                    Law student or attorney
+                  </span>
+                  {!proSe && <span className="font-mono text-[9px] text-brass">SELECTED</span>}
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                  Play as defense counsel. The objectives follow a lawyer&apos;s steps.
+                </p>
+              </button>
+              <button
+                onClick={() => {
+                  setProSe(true);
+                  onOpenGuide(stateId);
+                }}
+                className={`rounded-md border p-4 text-left transition ${
+                  proSe
+                    ? "border-brass bg-brass/[0.07]"
+                    : "border-line-soft bg-panel/70 hover:border-line"
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-serif text-lg text-parchment">Representing myself</span>
+                  {proSe && <span className="font-mono text-[9px] text-brass">SELECTED</span>}
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                  The objectives change to the steps you must do yourself. The self-help
+                  guide opens.
+                </p>
+              </button>
+            </div>
+
+            <div className="mt-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {STATES.map((s) => {
+                const active = s.id === stateId;
+                return (
+                  <button
+                    key={s.id}
+                    onClick={() => {
+                      setStateId(s.id);
+                      setSelectedPackId("");
+                    }}
+                    className={`group rounded-md border p-4 text-left transition ${
+                      active
+                        ? "border-brass bg-brass/[0.07]"
+                        : "border-line-soft bg-panel/70 hover:border-line"
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between">
+                      <span className="font-serif text-lg text-parchment">{s.name}</span>
+                      <span
+                        className={`font-mono text-[10px] tracking-widest ${
+                          active ? "text-brass" : "text-muted"
+                        }`}
+                      >
+                        {s.abbr}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-muted">{s.trialCourt}</div>
+                    <div className="mt-3 font-mono text-[9px] uppercase tracking-[0.14em] text-muted/70">
+                      {s.statutes.dui.length +
+                        s.statutes.theft.length +
+                        s.statutes.drug.length +
+                        s.statutes.assault.length}{" "}
+                      statutes loaded
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-7 max-w-md">
+              <label htmlFor="student" className="rule-label mb-2 block text-muted">
+                Your name (optional)
+              </label>
+              <input
+                id="student"
+                value={student}
+                onChange={(e) => setStudent(e.target.value)}
+                placeholder="Counselor"
+                className="w-full rounded-sm border border-line-soft bg-ink-2 px-3 py-2.5 text-sm text-parchment placeholder:text-muted/50 focus:border-brass/60 focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div>
+            <h2 className="font-serif text-3xl text-parchment sm:text-4xl">
+              How should the docket read?
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">
+              You can draw a case at random, or choose the charge you want to work on.
+              Either way, the intake and every decision that follows are yours.
+            </p>
+
+            <div className="mt-7 grid gap-3 sm:grid-cols-3">
+              <button
+                onClick={() => setMode("random")}
+                className={`rounded-md border p-6 text-left transition ${
+                  mode === "random"
+                    ? "border-brass bg-brass/[0.07]"
+                    : "border-line-soft bg-panel/70 hover:border-line"
+                }`}
+              >
+                <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-brass">
+                  01 · Random docket
+                </div>
+                <div className="mt-3 font-serif text-2xl text-parchment">Take what comes</div>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  A case is drawn from the {state.name} files. You learn the charge when
+                  the client sits down.
+                </p>
+              </button>
+
+              <button
+                onClick={() => setMode("specific")}
+                className={`rounded-md border p-6 text-left transition ${
+                  mode === "specific"
+                    ? "border-brass bg-brass/[0.07]"
+                    : "border-line-soft bg-panel/70 hover:border-line"
+                }`}
+              >
+                <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-brass">
+                  02 · Specific case
+                </div>
+                <div className="mt-3 font-serif text-2xl text-parchment">Choose the charge</div>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  Name a charge or issue you are studying, and the simulation builds
+                  around it.
+                </p>
+              </button>
+
+              <button
+                onClick={() => setMode("custom")}
+                className={`rounded-md border p-6 text-left transition ${
+                  mode === "custom"
+                    ? "border-brass bg-brass/[0.07]"
+                    : "border-line-soft bg-panel/70 hover:border-line"
+                }`}
+              >
+                <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-brass">
+                  03 · Your files
+                </div>
+                <div className="mt-3 font-serif text-2xl text-parchment">Build from evidence</div>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  Upload reports, statements, or photos. The case is built around your
+                  material.
+                </p>
+              </button>
+            </div>
+
+            <Panel className="mt-6 p-5">
+              <Rule className="text-muted">What the intake controls</Rule>
+              <div className="mt-3 grid gap-3 text-xs leading-relaxed text-parchment-dim sm:grid-cols-3">
+                <div>
+                  <span className="text-brass">Law.</span> Statutes, elements, and
+                  deadlines from {state.name}.
+                </div>
+                <div>
+                  <span className="text-brass">Facts.</span> The client, the arrest, and
+                  the evidence in the file.
+                </div>
+                <div>
+                  <span className="text-brass">Path.</span> Nine stages, each with
+                  decisions that carry forward.
+                </div>
+              </div>
+            </Panel>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div>
+            <h2 className="font-serif text-3xl text-parchment sm:text-4xl">
+              {mode === "random"
+                ? "The docket is open."
+                : mode === "custom"
+                  ? "Build the case from your files."
+                  : "What are you studying?"}
+            </h2>
+
+            {mode === "custom" ? (
+              <div className="mt-6 grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+                <div>
+                  <div className="flex flex-wrap gap-2">
+                    {CATEGORY_ORDER.map((key) => (
+                      <button
+                        key={key}
+                        onClick={() => setCategory(key)}
+                        className={`rounded-full border px-4 py-1.5 text-xs transition ${
+                          category === key
+                            ? "border-brass bg-brass/10 text-brass"
+                            : "border-line-soft text-muted hover:border-line hover:text-parchment"
+                        }`}
+                      >
+                        {CATEGORY_META[key].label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label
+                    htmlFor="custom-files"
+                    className={`mt-4 block cursor-pointer rounded-md border border-dashed p-6 text-center transition ${
+                      uploading
+                        ? "border-brass/60 bg-brass/[0.04]"
+                        : "border-line hover:border-brass/50"
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      id="custom-files"
+                      type="file"
+                      multiple
+                      disabled={uploading || fileSlotsLeft === 0}
+                      className="sr-only"
+                      onChange={(event) => void handleFiles(event.target.files)}
+                    />
+                    <div className="font-serif text-lg text-parchment">
+                      {uploading
+                        ? "Reading your files…"
+                        : fileSlotsLeft === 0
+                          ? "The case file is full"
+                          : "Drop files here, or click to choose"}
+                    </div>
+                    <div className="mt-1 text-[11px] leading-relaxed text-muted">
+                      {fileSlotsLeft === 0
+                        ? "Remove a file to add another. The limit is 12 files."
+                        : `PDF, DOCX, TXT, MD, CSV, HTML, RTF and photos. ${fileSlotsLeft} ${fileSlotsLeft === 1 ? "slot" : "slots"} left, 50 MB each.`}
+                    </div>
+                  </label>
+
+                  {uploadError && (
+                    <p className="mt-2 text-[11px] text-oxblood">{uploadError}</p>
+                  )}
+                  {uploadNote && (
+                    <p className="mt-2 text-[11px] text-brass/90">{uploadNote}</p>
+                  )}
+
+                  {customFiles.length > 0 && (
+                    <div className="mt-3 space-y-1.5">
+                      {customFiles.map((file, index) => (
+                        <div
+                          key={`${file.name}-${index}`}
+                          className="flex items-center gap-3 rounded-sm border border-line-soft bg-panel/70 px-3 py-2"
+                        >
+                          {file.preview && (
+                            <img
+                              src={file.preview}
+                              alt=""
+                              className="h-8 w-8 rounded-[2px] object-cover"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[11px] text-parchment">
+                              {file.name}
+                            </div>
+                            <div className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted">
+                              {file.kind} · {" "}
+                              {Math.max(1, Math.round(file.size / 1024))} KB
+                              {file.kind === "document" && file.text
+                                ? ` · ${file.text.length.toLocaleString()} characters read`
+                                : file.kind === "image"
+                                  ? " · photo exhibit"
+                                  : " · name only"}
+                            </div>
+                          </div>
+                          <button
+                            onClick={() =>
+                              setCustomFiles((current) =>
+                                current.filter((_, i) => i !== index),
+                              )
+                            }
+                            className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted transition hover:text-oxblood"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="custom-client" className="rule-label mb-2 block text-muted">
+                        Client name
+                      </label>
+                      <input
+                        id="custom-client"
+                        value={clientName}
+                        onChange={(event) => setClientName(event.target.value)}
+                        placeholder="e.g. Jordan Ellis"
+                        className="w-full rounded-sm border border-line-soft bg-ink-2 px-3 py-2.5 text-sm text-parchment placeholder:text-muted/50 focus:border-brass/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <div className="rule-label mb-2 text-muted">Matter type</div>
+                      <div className="rounded-sm border border-line-soft bg-ink-2 px-3 py-2.5 text-sm text-parchment-dim">
+                        {CATEGORY_META[category].label}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3">
+                    <label htmlFor="custom-notes" className="rule-label mb-2 block text-muted">
+                      What should the simulation focus on? (optional)
+                    </label>
+                    <textarea
+                      id="custom-notes"
+                      rows={3}
+                      value={notes}
+                      onChange={(event) => setNotes(event.target.value)}
+                      placeholder="e.g. The search of the car, the missing body camera footage, and a client who wants to keep their job."
+                      className="w-full resize-none rounded-sm border border-line-soft bg-ink-2 px-3 py-2.5 text-sm leading-relaxed text-parchment placeholder:text-muted/50 focus:border-brass/60 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <Panel className="p-4">
+                  <Rule className="text-muted">How the file is used</Rule>
+                  <ul className="mt-2 space-y-2 text-[11px] leading-relaxed text-muted">
+                    <li>
+                      Text from PDFs, DOCX and plain text becomes the facts, the case
+                      theory, and the exhibit list.
+                    </li>
+                    <li>Photos are filed as exhibits and shown in the case file.</li>
+                    <li>
+                      Files in other formats are kept by name and treated as exhibits.
+                    </li>
+                    <li>The charge and statutes come from {state.name}.</li>
+                  </ul>
+                  <div className="mt-4 border-t border-line-soft pt-3">
+                    <div className="font-mono text-[8px] uppercase tracking-[0.14em] text-brass/80">
+                      In the file
+                    </div>
+                    <div className="mt-1 font-serif text-2xl text-parchment">
+                      {customFiles.length}
+                      <span className="text-sm text-muted"> / {fileLimit}</span>
+                    </div>
+                    <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
+                      files
+                    </div>
+                  </div>
+                  <p className="mt-3 text-[10px] leading-relaxed text-muted/80">
+                    Files are read for this session only. Do not upload confidential
+                    material you are not allowed to share.
+                  </p>
+                </Panel>
+              </div>
+            ) : mode === "random" ? (
+              <div className="mt-6 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+                <Panel className="p-6">
+                  <Rule>Random draw</Rule>
+                  <p className="mt-3 font-serif text-xl leading-snug text-parchment">
+                    One case will be drawn from {state.name}, with no preview of the
+                    charge.
+                  </p>
+                  <p className="mt-3 text-sm leading-relaxed text-muted">
+                    Random draws are the closest thing to a public defender&apos;s
+                    morning calendar. You will still see the client&apos;s file before
+                    your first decision.
+                  </p>
+                </Panel>
+                <Panel className="p-5">
+                  <Rule className="text-muted">Also on the calendar</Rule>
+                  <ul className="mt-3 space-y-2">
+                    {ALL_PACKS.slice(0, 6).map((pack) => (
+                      <li key={pack.id} className="flex items-baseline justify-between gap-3">
+                        <span className="truncate text-xs text-parchment-dim">{pack.title}</span>
+                        <span className="font-mono text-[9px] uppercase tracking-widest text-muted">
+                          {CATEGORY_META[pack.category].short}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              </div>
+            ) : (
+              <div className="mt-6">
+                <div className="flex flex-wrap gap-2">
+                  {CATEGORY_ORDER.map((key) => (
+                    <button
+                      key={key}
+                      onClick={() => {
+                        setCategory(key);
+                        setSelectedPackId("");
+                      }}
+                      className={`rounded-full border px-4 py-1.5 text-xs transition ${
+                        category === key
+                          ? "border-brass bg-brass/10 text-brass"
+                          : "border-line-soft text-muted hover:border-line hover:text-parchment"
+                      }`}
+                    >
+                      {CATEGORY_META[key].label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-5">
+                  <label htmlFor="charge" className="rule-label mb-2 block text-muted">
+                    Describe the charge or issue
+                  </label>
+                  <input
+                    id="charge"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setSelectedPackId("");
+                    }}
+                    placeholder={
+                      category === "dui"
+                        ? "e.g. second DUI, breath test refusal"
+                        : category === "theft"
+                          ? "e.g. shoplifting, employee theft, burglary"
+                          : category === "drug"
+                            ? "e.g. possession, car search, warrant"
+                            : "e.g. bar fight, self-defense, domestic call"
+                    }
+                    className="w-full rounded-sm border border-line-soft bg-ink-2 px-3 py-3 text-sm text-parchment placeholder:text-muted/50 focus:border-brass/60 focus:outline-none"
+                  />
+                  {query.trim() && (
+                    <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+                      {matched ? (
+                        <span className="text-sage">
+                          Match found · {matched.pack.title}
+                        </span>
+                      ) : (
+                        <span className="text-brass">
+                          No exact case on file. Closest: {packs[0]?.title}
+                        </span>
+                      )}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+                  {packs.map((pack) => {
+                    const active = activePack?.id === pack.id;
+                    return (
+                      <button
+                        key={pack.id}
+                        onClick={() => {
+                          setSelectedPackId(pack.id);
+                          setQuery(pack.title);
+                        }}
+                        className={`rounded-md border p-4 text-left transition ${
+                          active
+                            ? "border-brass bg-brass/[0.07]"
+                            : "border-line-soft bg-panel/70 hover:border-line"
+                        }`}
+                      >
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="font-serif text-lg text-parchment">
+                            {pack.title}
+                          </span>
+                          <span className="shrink-0 font-mono text-[9px] uppercase tracking-widest text-muted">
+                            {CATEGORY_META[pack.category].short}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                          {pack.tagline}
+                        </p>
+                        <div className="mt-3 font-mono text-[9px] uppercase tracking-[0.14em] text-brass/80">
+                          {pack.client.name} · {pack.client.age}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 3 && (
+          <div>
+            <h2 className="font-serif text-3xl text-parchment sm:text-4xl">
+              Ready to take the case.
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">
+              These facts are fictional, but the procedure and statutes come from{" "}
+              {state.name}. Check them as you go.
+            </p>
+
+            <Panel className="mt-7 overflow-hidden">
+              <div className="grid divide-y divide-line-soft sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+                <div className="p-6">
+                  <Rule>Jurisdiction</Rule>
+                  <div className="mt-3 font-serif text-2xl text-parchment">{state.name}</div>
+                  <div className="mt-1 text-xs text-muted">
+                    {state.trialCourt} · {state.prosecutor}
+                  </div>
+                  <a
+                    href={state.codeSource.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 inline-block border-b border-brass/40 pb-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-brass/90 hover:text-brass"
+                  >
+                    Official code ↗
+                  </a>
+                </div>
+                <div className="p-6">
+                  <Rule>Representation</Rule>
+                  <div className="mt-3 font-serif text-2xl text-parchment">
+                    {mode === "random"
+                      ? "Random docket"
+                      : mode === "custom"
+                        ? "Built from your files"
+                        : activePack?.title}
+                  </div>
+                  <div className="mt-1 text-xs text-muted">
+                    {mode === "random"
+                      ? `One case drawn from ${ALL_PACKS.length} files`
+                      : mode === "custom"
+                        ? `${customFiles.length} ${customFiles.length === 1 ? "file" : "files"} · ${CATEGORY_META[category].label}`
+                        : activePack?.tagline}
+                  </div>
+                  {proSe && (
+                    <div className="mt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-brass">
+                      Self-represented · no lawyer
+                    </div>
+                  )}
+                  {student.trim() && (
+                    <div className="mt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+                      {proSe ? "Self-represented" : "Attorney"} · {student.trim()}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="border-t border-line-soft bg-ink-2/60 px-6 py-4">
+                <div className="grid gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted sm:grid-cols-3">
+                  <div>9 stages</div>
+                  <div>9 decisions · 3 options each</div>
+                  <div>1 written debrief</div>
+                </div>
+              </div>
+            </Panel>
+
+            <p className="mt-4 text-[11px] leading-relaxed text-muted/80">
+              Study aid only, not legal advice. Penalties and procedure are simplified
+              for teaching. Verify each citation against the official code before you
+              rely on it.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Controls */}
+      <div className="mt-10 flex items-center justify-between border-t border-line-soft pt-5">
+        <button
+          onClick={() => (step === 0 ? onBack() : setStep(step - 1))}
+          className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted transition hover:text-parchment"
+        >
+          {step === 0 ? "Cancel" : "← Back"}
+        </button>
+        <div className="flex items-center gap-5">
+          <span className="hidden font-mono text-[10px] uppercase tracking-[0.14em] text-muted sm:inline">
+            {step + 1} / 4
+          </span>
+          {step < 3 ? (
+            <button
+              onClick={() => setStep(step + 1)}
+              disabled={step === 2 && mode === "custom" && customFiles.length === 0}
+              className="rounded-sm bg-brass px-6 py-2.5 text-sm font-medium text-ink transition enabled:hover:bg-[#d8b25a] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Continue
+            </button>
+          ) : (
+            <button
+              onClick={begin}
+              className="rounded-sm bg-brass px-6 py-2.5 text-sm font-medium text-ink transition hover:bg-[#d8b25a]"
+            >
+              Begin representation
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

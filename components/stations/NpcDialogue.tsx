@@ -1,0 +1,108 @@
+"use client";
+
+import { useState } from "react";
+import type { NpcDef } from "@/lib/game/npcs";
+import { LOCATION_LABEL } from "@/lib/game/buildings";
+import { fillTokens } from "@/lib/game/npcs";
+import type { Run } from "@/lib/engine";
+import { CATEGORY_META } from "@/lib/types";
+import { Panel, Rule } from "../ui";
+
+export default function NpcDialogue({
+  npc,
+  run,
+  onClose,
+}: {
+  npc: NpcDef;
+  run: Run;
+  onClose: () => void;
+}) {
+  const [topicId, setTopicId] = useState<string | null>(null);
+  const proSe = Boolean(run.config.proSe);
+  const values = {
+    client: run.pack.client.name,
+    charge: CATEGORY_META[run.pack.category].label,
+    state: run.state.name,
+    court: run.state.trialCourt,
+    arraign: run.state.arraignment,
+    discovery: run.state.discovery.summary,
+    prosecutor: run.state.prosecutor,
+  };
+  const topic = npc.topics.find((item) => item.id === topicId) ?? null;
+
+  return (
+    <div className="mx-auto w-full max-w-2xl">
+      <Panel className="overflow-hidden">
+        <div className="flex items-start justify-between gap-4 border-b border-line-soft bg-ink-2/60 p-5">
+          <div>
+            <Rule className="text-brass/80">{npc.role}</Rule>
+            <h2 className="mt-1 font-serif text-2xl text-parchment">{npc.name}</h2>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-sm border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-parchment-dim transition hover:border-brass/60 hover:text-parchment"
+          >
+            End
+          </button>
+        </div>
+
+        <div className="p-5">
+          <p className="border-l-2 border-brass/50 pl-3 font-serif text-[15px] leading-relaxed text-parchment-dim">
+            {fillTokens(proSe ? (npc.proSeIntro ?? npc.intro) : npc.intro, values)}
+          </p>
+
+          {!topic ? (
+            <div className="mt-5">
+              <Rule className="text-muted">What do you ask?</Rule>
+              <div className="mt-2 space-y-2">
+                {npc.topics.map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => setTopicId(item.id)}
+                    className="choice-btn flex w-full items-center justify-between gap-3 rounded-sm border border-line-soft px-3.5 py-3 text-left"
+                  >
+                    <span className="text-sm text-parchment">
+                      {proSe ? (item.proSeLabel ?? item.label) : item.label}
+                    </span>
+                    <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
+                      Ask
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="fade-rise mt-5">
+              <div className="rounded-sm border border-line-soft bg-ink-2/60 p-4">
+                <div className="rule-label text-[8px] text-sage">Reply</div>
+                <p className="mt-1.5 text-sm leading-relaxed text-parchment-dim">
+                  {fillTokens(proSe ? (topic.proSeReply ?? topic.reply) : topic.reply, values)}
+                </p>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button
+                  onClick={() => setTopicId(null)}
+                  className="rounded-sm border border-line px-4 py-2 text-xs text-parchment-dim transition hover:border-brass/50 hover:text-parchment"
+                >
+                  Ask something else
+                </button>
+                <button
+                  onClick={onClose}
+                  className="rounded-sm bg-brass px-4 py-2 text-xs font-medium text-ink transition hover:bg-[#d8b25a]"
+                >
+                  End conversation
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-line-soft px-5 py-3">
+          <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
+            {npc.role} · {LOCATION_LABEL[npc.location]}
+          </p>
+        </div>
+      </Panel>
+    </div>
+  );
+}
