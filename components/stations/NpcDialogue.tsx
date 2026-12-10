@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { NpcDef } from "@/lib/game/npcs";
 import { LOCATION_LABEL } from "@/lib/game/buildings";
 import { fillTokens } from "@/lib/game/npcs";
+import { FINDINGS, TOPIC_FINDINGS } from "@/lib/game/findings";
 import type { Run } from "@/lib/engine";
 import { CATEGORY_META } from "@/lib/types";
 import { Panel, Rule } from "../ui";
@@ -11,13 +12,19 @@ import { Panel, Rule } from "../ui";
 export default function NpcDialogue({
   npc,
   run,
+  found,
+  onFind,
   onClose,
 }: {
   npc: NpcDef;
   run: Run;
+  /** Findings already in the case file. */
+  found: string[];
+  onFind: (id: string) => void;
   onClose: () => void;
 }) {
   const [topicId, setTopicId] = useState<string | null>(null);
+  const [justFound, setJustFound] = useState<string | null>(null);
   const proSe = Boolean(run.config.proSe);
   const values = {
     client: run.pack.client.name,
@@ -29,6 +36,19 @@ export default function NpcDialogue({
     prosecutor: run.state.prosecutor,
   };
   const topic = npc.topics.find((item) => item.id === topicId) ?? null;
+  const findingId = topicId ? TOPIC_FINDINGS[`${npc.id}:${topicId}`] : undefined;
+  const finding = findingId ? FINDINGS[findingId] : undefined;
+
+  function ask(itemId: string) {
+    setTopicId(itemId);
+    const id = TOPIC_FINDINGS[`${npc.id}:${itemId}`];
+    if (id && !found.includes(id)) {
+      setJustFound(id);
+      onFind(id);
+    } else {
+      setJustFound(null);
+    }
+  }
 
   return (
     <div className="mx-auto w-full max-w-2xl">
@@ -55,20 +75,28 @@ export default function NpcDialogue({
             <div className="mt-5">
               <Rule className="text-muted">What do you ask?</Rule>
               <div className="mt-2 space-y-2">
-                {npc.topics.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => setTopicId(item.id)}
-                    className="choice-btn flex w-full items-center justify-between gap-3 rounded-sm border border-line-soft px-3.5 py-3 text-left"
-                  >
-                    <span className="text-sm text-parchment">
-                      {proSe ? (item.proSeLabel ?? item.label) : item.label}
-                    </span>
-                    <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
-                      Ask
-                    </span>
-                  </button>
-                ))}
+                {npc.topics.map((item) => {
+                  const id = TOPIC_FINDINGS[`${npc.id}:${item.id}`];
+                  const inFile = Boolean(id && found.includes(id));
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => ask(item.id)}
+                      className="choice-btn flex w-full items-center justify-between gap-3 rounded-sm border border-line-soft px-3.5 py-3 text-left"
+                    >
+                      <span className="text-sm text-parchment">
+                        {proSe ? (item.proSeLabel ?? item.label) : item.label}
+                      </span>
+                      <span
+                        className={`font-mono text-[9px] uppercase tracking-[0.12em] ${
+                          inFile ? "text-sage" : "text-muted"
+                        }`}
+                      >
+                        {inFile ? "In file ✓" : "Ask"}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : (
@@ -79,6 +107,19 @@ export default function NpcDialogue({
                   {fillTokens(proSe ? (topic.proSeReply ?? topic.reply) : topic.reply, values)}
                 </p>
               </div>
+              {finding && (
+                <div className="mt-3 rounded-sm border border-brass/35 bg-brass/5 p-3">
+                  <div className="rule-label text-[8px] text-brass">
+                    {justFound === finding.id ? "Added to your case file" : "Already in your case file"}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-parchment-dim">
+                    <span className="text-parchment">
+                      {finding.kind === "evidence" ? "Evidence" : "Fact"}: {finding.title}.
+                    </span>{" "}
+                    {proSe ? (finding.proSeDetail ?? finding.detail) : finding.detail}
+                  </p>
+                </div>
+              )}
               <div className="mt-3 flex gap-2">
                 <button
                   onClick={() => setTopicId(null)}

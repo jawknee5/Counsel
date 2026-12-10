@@ -7,6 +7,7 @@ import { EMPTY_DOSSIER, type Dossier } from "@/lib/dossier";
 import { buildCustomPack, type CustomInput } from "@/lib/custom";
 import { ALL_PACKS } from "@/lib/scenarios";
 import { proSeBeat } from "@/lib/proSeCourt";
+import { findingFlag } from "@/lib/game/findings";
 import { STATES } from "@/lib/states";
 import {
   activateProfile,
@@ -206,6 +207,22 @@ export default function Counsel() {
     });
   }
 
+  function recordFinding(id: string) {
+    setRun((current) => {
+      if (!current) return current;
+      const flag = findingFlag(id);
+      if (current.flags.includes(flag)) return current;
+      return {
+        ...current,
+        flags: [...current.flags, flag],
+        meters: {
+          ...current.meters,
+          caseStrength: Math.min(100, current.meters.caseStrength + 3),
+        },
+      };
+    });
+  }
+
   function onResearch(id: string, add: boolean) {
     setResearched((current) =>
       add ? Array.from(new Set([...current, id])) : current.filter((item) => item !== id),
@@ -262,6 +279,7 @@ export default function Counsel() {
         onNext={next}
         onResearch={onResearch}
         onDossier={setDossier}
+        onFinding={recordFinding}
         onLeaveWorld={() => setPhase("landing")}
         selfHelp={activeProfile?.selfHelp ?? []}
         onSelfHelpToggle={toggleSelfHelp}

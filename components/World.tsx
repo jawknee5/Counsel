@@ -8,6 +8,7 @@ import { createWorld, type ViewMode, type WorldHandle } from "@/lib/game/world";
 import type { LocationId } from "@/lib/game/buildings";
 import { LOCATION_LABEL } from "@/lib/game/buildings";
 import { NPCS } from "@/lib/game/npcs";
+import { findingsFromFlags } from "@/lib/game/findings";
 import { caseNumber, type Run } from "@/lib/engine";
 import CaseRoom from "./CaseRoom";
 import LibraryPanel from "./stations/LibraryPanel";
@@ -25,6 +26,7 @@ export default function World({
   onNext,
   onResearch,
   onDossier,
+  onFinding,
   onLeaveWorld,
   selfHelp,
   onSelfHelpToggle,
@@ -37,6 +39,7 @@ export default function World({
   onNext: () => void;
   onResearch: (id: string, add: boolean) => void;
   onDossier: (next: Dossier) => void;
+  onFinding: (id: string) => void;
   onLeaveWorld: () => void;
   selfHelp: string[];
   onSelfHelpToggle: (id: string) => void;
@@ -437,7 +440,13 @@ export default function World({
       {npc && !station && (
         <div className="absolute inset-0 z-40 overflow-y-auto bg-ink/92 px-4 py-6 backdrop-blur-sm sm:px-8">
           <div key={npc.id} className="fade-rise">
-            <NpcDialogue npc={npc} run={run} onClose={closeNpc} />
+            <NpcDialogue
+              npc={npc}
+              run={run}
+              found={findingsFromFlags(run.flags).map((item) => item.id)}
+              onFind={onFinding}
+              onClose={closeNpc}
+            />
           </div>
         </div>
       )}

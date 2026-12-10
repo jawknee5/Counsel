@@ -5,6 +5,7 @@ import { CATEGORY_META, STAGES, meterMeta, stageMeta } from "@/lib/types";
 import { caseNumber, meterDelta, stageList, type Run } from "@/lib/engine";
 import { lawForStage } from "@/lib/law";
 import { proSeBeat } from "@/lib/proSeCourt";
+import { findingsFromFlags } from "@/lib/game/findings";
 import { DeltaChip, MeterGrid, Panel, Rule, SideDot } from "./ui";
 
 export default function CaseRoom({
@@ -36,6 +37,8 @@ export default function CaseRoom({
       ? run.pack.proSeFacts
       : run.pack.facts;
   const exposure = proSe ? (run.pack.proSe?.exposure ?? run.pack.exposure) : run.pack.exposure;
+  const fieldFindings = findingsFromFlags(run.flags);
+  const developments = run.flags.filter((flag) => !flag.startsWith("finding:"));
   const isLast = run.index === run.beats.length - 1;
 
   return (
@@ -186,11 +189,30 @@ export default function CaseRoom({
             </ul>
           </Panel>
 
-          {run.flags.length > 0 && (
+          {fieldFindings.length > 0 && (
+            <Panel className="p-4">
+              <Rule className="text-muted">Found by talking</Rule>
+              <ul className="mt-2 space-y-2.5">
+                {fieldFindings.map((finding) => (
+                  <li key={finding.id}>
+                    <div className="font-mono text-[8px] uppercase tracking-[0.14em] text-brass/80">
+                      {finding.kind === "evidence" ? "Evidence" : "Fact"}
+                    </div>
+                    <div className="text-[11px] leading-tight text-parchment">{finding.title}</div>
+                    <div className="text-[10px] leading-snug text-muted">
+                      {proSe ? (finding.proSeDetail ?? finding.detail) : finding.detail}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+
+          {developments.length > 0 && (
             <Panel className="p-4">
               <Rule className="text-muted">Developments</Rule>
               <ul className="mt-2 space-y-1.5">
-                {run.flags.map((flag, i) => (
+                {developments.map((flag, i) => (
                   <li
                     key={`${flag}-${i}`}
                     className="border-l border-brass/40 pl-2 text-[10px] leading-snug text-parchment-dim"
