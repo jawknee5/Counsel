@@ -648,6 +648,19 @@ export default function Intake({
                     >
                       Choose files
                     </button>
+                    {/* The browser's own control, in case a panel or a browser
+                        will not open the picker from the box. */}
+                    <div className="relative z-20 mt-2 text-[10px] leading-relaxed text-muted/80">
+                      <span className="mr-2">Or use the browser button:</span>
+                      <input
+                        type="file"
+                        multiple
+                        disabled={uploading || fileSlotsLeft === 0}
+                        aria-label="Browser file picker"
+                        onChange={(event) => void handleFiles(event.target.files)}
+                        className="inline-block max-w-full align-middle text-[10px] text-muted file:mr-2 file:cursor-pointer file:rounded-sm file:border file:border-line-soft file:bg-ink-2 file:px-2 file:py-1 file:font-mono file:text-[9px] file:uppercase file:tracking-[0.12em] file:text-parchment-dim hover:file:border-brass/50"
+                      />
+                    </div>
                   </div>
 
                   {uploadError && (

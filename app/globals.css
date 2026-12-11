@@ -26,10 +26,6 @@ body {
   height: 100%;
 }
 
-/* Keyboard jumps and anchor links glide instead of hopping. */
-html {
-  scroll-behavior: smooth;
-}
 
 body {
   background-color: var(--color-ink);

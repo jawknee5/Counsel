@@ -29,8 +29,11 @@ import Debrief from "./Debrief";
 import ProfileModal from "./ProfileModal";
 import SelfHelp from "./SelfHelp";
 import { Wordmark } from "./ui";
+import { useSmoothWheel } from "./useSmoothWheel";
 
 export default function Counsel() {
+  useSmoothWheel();
+
   const [phase, setPhase] = useState<"landing" | "intake" | "world" | "debrief">(
     "landing",
   );
