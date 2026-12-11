@@ -5,7 +5,7 @@ import type { NpcDef } from "@/lib/game/npcs";
 import { LOCATION_LABEL } from "@/lib/game/buildings";
 import { fillTokens } from "@/lib/game/npcs";
 import { FINDINGS, TOPIC_FINDINGS } from "@/lib/game/findings";
-import type { Run } from "@/lib/engine";
+import { courtLabel, type Run } from "@/lib/engine";
 import { CATEGORY_META } from "@/lib/types";
 import { Panel, Rule } from "../ui";
 
@@ -30,7 +30,7 @@ export default function NpcDialogue({
     client: run.pack.client.name,
     charge: CATEGORY_META[run.pack.category].label,
     state: run.state.name,
-    court: run.state.trialCourt,
+    court: courtLabel(run),
     arraign: run.state.arraignment,
     discovery: run.state.discovery.summary,
     prosecutor: run.state.prosecutor,

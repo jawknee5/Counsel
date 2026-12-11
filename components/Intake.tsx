@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { ChargeCategory, RunConfig } from "@/lib/types";
+import type { ChargeCategory, CourtLevel, RunConfig, TrialMode } from "@/lib/types";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/types";
 import { STATES } from "@/lib/states";
 import { matchPack, packsFor, ALL_PACKS } from "@/lib/scenarios";
@@ -21,6 +21,8 @@ export default function Intake({
 }) {
   const [step, setStep] = useState(0);
   const [proSe, setProSe] = useState(false);
+  const [court, setCourt] = useState<CourtLevel>("general");
+  const [trial, setTrial] = useState<TrialMode>("jury");
   const [student, setStudent] = useState("");
   const [stateId, setStateId] = useState("ca");
   const [mode, setMode] = useState<"random" | "specific" | "custom">("specific");
@@ -65,6 +67,8 @@ export default function Intake({
       category,
       packId: mode === "specific" && activePack ? activePack.id : "",
       proSe,
+      court,
+      trial,
     };
     if (mode === "custom") {
       onBegin(config, {
@@ -294,6 +298,100 @@ export default function Intake({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="mt-7 grid gap-6 lg:grid-cols-2">
+              <div>
+                <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">
+                  Court
+                </div>
+                <div className="mt-2 space-y-2">
+                  <button
+                    onClick={() => setCourt("general")}
+                    className={`w-full rounded-md border p-4 text-left transition ${
+                      court === "general"
+                        ? "border-brass bg-brass/[0.07]"
+                        : "border-line-soft bg-panel/70 hover:border-line"
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-serif text-lg text-parchment">{state.trialCourt}</span>
+                      {court === "general" && (
+                        <span className="font-mono text-[9px] text-brass">SELECTED</span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                      General jurisdiction. Felonies and serious charges go here.
+                    </p>
+                  </button>
+                  <button
+                    onClick={() => setCourt("limited")}
+                    className={`w-full rounded-md border p-4 text-left transition ${
+                      court === "limited"
+                        ? "border-brass bg-brass/[0.07]"
+                        : "border-line-soft bg-panel/70 hover:border-line"
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-serif text-lg text-parchment">
+                        {state.limitedCourt}
+                      </span>
+                      {court === "limited" && (
+                        <span className="font-mono text-[9px] text-brass">SELECTED</span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                      {state.id === "nv"
+                        ? "Limited jurisdiction. Nevada justice courts hear misdemeanors and hold the first hearing in a felony."
+                        : "Limited jurisdiction. Lesser charges start in this court."}
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">
+                  Trial
+                </div>
+                <div className="mt-2 space-y-2">
+                  <button
+                    onClick={() => setTrial("jury")}
+                    className={`w-full rounded-md border p-4 text-left transition ${
+                      trial === "jury"
+                        ? "border-brass bg-brass/[0.07]"
+                        : "border-line-soft bg-panel/70 hover:border-line"
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-serif text-lg text-parchment">Jury trial</span>
+                      {trial === "jury" && (
+                        <span className="font-mono text-[9px] text-brass">SELECTED</span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                      A jury decides the facts. The verdict must be unanimous.
+                    </p>
+                  </button>
+                  <button
+                    onClick={() => setTrial("bench")}
+                    className={`w-full rounded-md border p-4 text-left transition ${
+                      trial === "bench"
+                        ? "border-brass bg-brass/[0.07]"
+                        : "border-line-soft bg-panel/70 hover:border-line"
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-serif text-lg text-parchment">Bench trial</span>
+                      {trial === "bench" && (
+                        <span className="font-mono text-[9px] text-brass">SELECTED</span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                      The judge decides the facts alone. No jury is seated.
+                    </p>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="mt-7 max-w-md">
@@ -715,7 +813,11 @@ export default function Intake({
                   <Rule>Jurisdiction</Rule>
                   <div className="mt-3 font-serif text-2xl text-parchment">{state.name}</div>
                   <div className="mt-1 text-xs text-muted">
-                    {state.trialCourt} · {state.prosecutor}
+                    {court === "limited" ? state.limitedCourt : state.trialCourt} ·{" "}
+                    {state.prosecutor}
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-brass/90">
+                    {trial === "bench" ? "Bench trial · judge alone" : "Jury trial"}
                   </div>
                   <a
                     href={state.codeSource.url}

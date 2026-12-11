@@ -72,6 +72,19 @@ export function currentBeat(run: Run): Beat | undefined {
   return run.beats[run.index];
 }
 
+/** Court that hears this case, from the intake choice. */
+export function courtLabel(run: Run): string {
+  if (run.config.court === "limited") {
+    return run.state.limitedCourt ?? "Justice Court";
+  }
+  return run.state.trialCourt;
+}
+
+/** Who decides the facts, from the intake choice. */
+export function trialLabel(run: Run): string {
+  return run.config.trial === "bench" ? "Bench trial" : "Jury trial";
+}
+
 export function applyChoice(run: Run, choice: Choice): Run {
   const meters = { ...run.meters };
   for (const key of METER_KEYS) {
@@ -130,6 +143,7 @@ export interface Verdict {
 
 export function evaluate(run: Run, preparation = 0): Verdict {
   const { caseStrength, jury, clientTrust, ethics } = run.meters;
+  const bench = run.config.trial === "bench";
   const score = clamp(
     Math.round(
       caseStrength * 0.45 +
@@ -153,8 +167,9 @@ export function evaluate(run: Run, preparation = 0): Verdict {
   const copy: Record<VerdictKind, { headline: string; detail: string }> = {
     acquittal: {
       headline: "Not guilty",
-      detail:
-        "The jury acquits on all counts. Your cross-examination and the holes in the state's proof carried the day.",
+      detail: bench
+        ? "The judge finds you not guilty on all counts. Your cross-examination and the holes in the state's proof carried the day."
+        : "The jury acquits on all counts. Your cross-examination and the holes in the state's proof carried the day.",
     },
     dismissal: {
       headline: "Dismissed before verdict",
@@ -169,13 +184,15 @@ export function evaluate(run: Run, preparation = 0): Verdict {
     },
     convicted: {
       headline: "Convicted",
-      detail:
-        "The jury convicts. Mitigation at sentencing will matter more than anything said at trial.",
+      detail: bench
+        ? "The judge finds you guilty. Mitigation at sentencing will matter more than anything said at trial."
+        : "The jury convicts. Mitigation at sentencing will matter more than anything said at trial.",
     },
     maximum: {
       headline: "Convicted at the top count",
-      detail:
-        "The jury convicts on the original charge. The weaknesses in the file were never repaired.",
+      detail: bench
+        ? "The judge finds you guilty on the original charge. The weaknesses in the file were never repaired."
+        : "The jury convicts on the original charge. The weaknesses in the file were never repaired.",
     },
   };
 
@@ -297,11 +314,19 @@ export function reviewNotes(run: Run): ReviewNote[] {
     });
   }
   if (jury < 45) {
-    notes.push({
-      title: "Jury did not follow the theory",
-      body: "The jury heard a defense it could not use. Ask what a juror with no legal training takes from each fact, and argue that story.",
-      tone: "warn",
-    });
+    notes.push(
+      run.config.trial === "bench"
+        ? {
+            title: "The judge did not follow the theory",
+            body: "The judge heard a defense that did not fit the record. Tie every fact to the charge, and say plainly what you want the court to do.",
+            tone: "warn",
+          }
+        : {
+            title: "Jury did not follow the theory",
+            body: "The jury heard a defense it could not use. Ask what a juror with no legal training takes from each fact, and argue that story.",
+            tone: "warn",
+          },
+    );
   }
 
   return notes.slice(0, 5);

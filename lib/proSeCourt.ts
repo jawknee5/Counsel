@@ -362,7 +362,7 @@ function fill(text: string, tokens: Record<string, string>): string {
   return text.replace(/\{(\w+)\}/g, (match, key: string) => tokens[key] ?? match);
 }
 
-export function proSeBeat(stage: string, pack: ScenarioPack): ProSeBeat {
+export function proSeBeat(stage: string, pack: ScenarioPack, bench = false): ProSeBeat {
   const beat = BEATS[stage] ?? BEATS.intake;
   const tokens: Record<string, string> = {
     client: pack.client.name,
@@ -377,7 +377,10 @@ export function proSeBeat(stage: string, pack: ScenarioPack): ProSeBeat {
   };
   return {
     id: `pro-se-${stage}`,
-    scene: fill(beat.scene, tokens),
+    scene: fill(beat.scene, tokens).replace(
+      "The jury is seated.",
+      bench ? "The judge takes the bench and no jury is seated." : "The jury is seated.",
+    ),
     question: fill(beat.question, tokens),
     choices: beat.choices.map((choice) => ({
       ...choice,

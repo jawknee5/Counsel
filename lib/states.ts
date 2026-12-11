@@ -12,6 +12,7 @@ export const STATES: StateProfile[] = [
     name: "California",
     abbr: "CA",
     trialCourt: "Superior Court",
+    limitedCourt: "Superior Court, limited jurisdiction",
     prosecutor: "District Attorney",
     arraignment:
       "An in-custody defendant must be arraigned without unnecessary delay, and in any event within 48 hours of arrest, not counting Saturdays, Sundays, and holidays (Pen. Code § 825). The complaint is read, counsel is appointed or confirmed, and a plea is entered.",
@@ -157,6 +158,7 @@ export const STATES: StateProfile[] = [
     abbr: "NY",
     trialCourt:
       "County Court or Supreme Court for felonies; Criminal Court or Justice Court for misdemeanors",
+    limitedCourt: "Criminal Court",
     prosecutor: "District Attorney",
     arraignment:
       "Arraignment must occur without unreasonable delay. An in-custody defendant must be released if the felony complaint is not ready for action within 144 hours (CPL § 180.80); misdemeanor complaints have a similar limit under CPL § 170.70. The accusatory instrument is read, counsel is assigned, and a plea is entered.",
@@ -297,6 +299,7 @@ export const STATES: StateProfile[] = [
     name: "Texas",
     abbr: "TX",
     trialCourt: "District Court for felonies; County Court at Law or Justice Court for misdemeanors",
+    limitedCourt: "County Court at Law or Justice Court",
     prosecutor: "District Attorney or County Attorney",
     arraignment:
       "After arrest, a magistrate must give the statutory warnings and set bail within 48 hours (Code Crim. Proc. art. 15.17). Arraignment in the trial court follows indictment, when the indictment is read and a plea is entered (art. 26.02).",
@@ -440,6 +443,7 @@ export const STATES: StateProfile[] = [
     name: "Florida",
     abbr: "FL",
     trialCourt: "Circuit Court for felonies; County Court for misdemeanors",
+    limitedCourt: "County Court",
     prosecutor: "State Attorney",
     arraignment:
       "First appearance must occur within 24 hours of arrest (Fla. R. Crim. P. 3.130). Formal arraignment follows the filing of an information or indictment, when the charges are read and a plea is entered (rule 3.160).",
@@ -582,6 +586,7 @@ export const STATES: StateProfile[] = [
     name: "Illinois",
     abbr: "IL",
     trialCourt: "Circuit Court",
+    limitedCourt: "Circuit Court",
     prosecutor: "State's Attorney",
     arraignment:
       "An arrested person must be brought before a judge without unnecessary delay and no later than 48 hours after arrest (725 ILCS 5/109-1). At arraignment the charges are read, pretrial conditions are set, and a plea is entered.",
@@ -724,6 +729,7 @@ export const STATES: StateProfile[] = [
     name: "Washington",
     abbr: "WA",
     trialCourt: "Superior Court for felonies; District or Municipal Court for misdemeanors",
+    limitedCourt: "District Court",
     prosecutor: "Prosecuting Attorney",
     arraignment:
       "After arrest, the defendant has a preliminary appearance within 48 hours (CrR 3.2.1), where probable cause and release conditions are decided. Arraignment follows formal charging, when the information is read and a plea is entered (CrR 4.1).",
@@ -866,6 +872,7 @@ export const STATES: StateProfile[] = [
     name: "Nevada",
     abbr: "NV",
     trialCourt: "District Court",
+    limitedCourt: "Justice Court",
     prosecutor: "District Attorney",
     arraignment:
       "An arrested person must be brought before a magistrate without unnecessary delay for the initial appearance. The charge is read, counsel is appointed or confirmed, and bail is set (NRS 171.178).",

@@ -39,13 +39,15 @@ export function Meter({
   value,
   compact = false,
   proSe = false,
+  bench = false,
 }: {
   meterKey: MeterKey;
   value: number;
   compact?: boolean;
   proSe?: boolean;
+  bench?: boolean;
 }) {
-  const meta = meterMeta(meterKey, proSe);
+  const meta = meterMeta(meterKey, proSe, bench);
   return (
     <div title={meta.hint}>
       <div className="flex items-baseline justify-between gap-2">
@@ -64,12 +66,27 @@ export function Meter({
   );
 }
 
-export function MeterGrid({ meters, proSe = false }: { meters: Meters; proSe?: boolean }) {
+export function MeterGrid({
+  meters,
+  proSe = false,
+  bench = false,
+}: {
+  meters: Meters;
+  proSe?: boolean;
+  bench?: boolean;
+}) {
   const keys: MeterKey[] = ["clientTrust", "caseStrength", "ethics", "jury"];
   return (
     <div className="grid grid-cols-2 gap-x-5 gap-y-3">
       {keys.map((key) => (
-        <Meter key={key} meterKey={key} value={meters[key]} compact proSe={proSe} />
+        <Meter
+          key={key}
+          meterKey={key}
+          value={meters[key]}
+          compact
+          proSe={proSe}
+          bench={bench}
+        />
       ))}
     </div>
   );

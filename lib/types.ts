@@ -170,6 +170,8 @@ export interface StateProfile {
   abbr: string;
   /** Trial court of general jurisdiction, e.g. "Superior Court". */
   trialCourt: string;
+  /** Court of limited jurisdiction, e.g. "Justice Court" in Nevada. */
+  limitedCourt: string;
   /** Who charges the case, e.g. "District Attorney". */
   prosecutor: string;
   arraignment: string;
@@ -233,11 +235,24 @@ export const METER_META: Record<
   },
 };
 
+/** In a bench trial the same meter measures how the judge reads the case. */
+const BENCH_METER_META: Partial<
+  Record<MeterKey, { label: string; short: string; hint: string; tone: string }>
+> = {
+  jury: {
+    label: "Judge's view",
+    short: "Judge",
+    hint: "How the judge is likely to read your client and your theory.",
+    tone: "oxblood",
+  },
+};
+
 export function meterMeta(
   key: MeterKey,
   proSe: boolean,
+  bench = false,
 ): { label: string; short: string; hint: string; tone: string } {
-  const base = METER_META[key];
+  const base = { ...METER_META[key], ...(bench ? BENCH_METER_META[key] : undefined) };
   return proSe ? { ...base, ...PRO_SE_METER_META[key] } : base;
 }
 
@@ -314,6 +329,9 @@ export interface ScenarioPack {
   beats: Beat[];
 }
 
+export type CourtLevel = "general" | "limited";
+export type TrialMode = "jury" | "bench";
+
 export interface RunConfig {
   studentName: string;
   stateId: string;
@@ -323,6 +341,10 @@ export interface RunConfig {
   packId: string;
   /** True when the player represents themselves instead of playing counsel. */
   proSe?: boolean;
+  /** Which court hears the case. "limited" is a Justice Court type of court. */
+  court?: CourtLevel;
+  /** Who decides the facts: a jury, or the judge alone. */
+  trial?: TrialMode;
 }
 
 export type Phase = "landing" | "intake" | "world" | "debrief";

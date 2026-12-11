@@ -96,7 +96,11 @@ export default function Debrief({
             </div>
           </div>
           <div className="mt-5 border-t border-line-soft pt-4">
-            <MeterGrid meters={run.meters} proSe={run.config.proSe} />
+            <MeterGrid
+            meters={run.meters}
+            proSe={run.config.proSe}
+            bench={run.config.trial === "bench"}
+          />
           </div>
         </Panel>
 

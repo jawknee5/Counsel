@@ -2,7 +2,7 @@
 
 import type { Choice } from "@/lib/types";
 import { CATEGORY_META, STAGES, meterMeta, stageMeta } from "@/lib/types";
-import { caseNumber, meterDelta, stageList, type Run } from "@/lib/engine";
+import { caseNumber, courtLabel, meterDelta, stageList, trialLabel, type Run } from "@/lib/engine";
 import { lawForStage } from "@/lib/law";
 import { proSeBeat } from "@/lib/proSeCourt";
 import { findingChoices, findingsFromFlags } from "@/lib/game/findings";
@@ -25,7 +25,8 @@ export default function CaseRoom({
 }) {
   const baseBeat = run.beats[run.index];
   const stageId = baseBeat?.stage ?? "intake";
-  const beat = run.config.proSe ? proSeBeat(stageId, run.pack) : baseBeat;
+  const bench = run.config.trial === "bench";
+  const beat = run.config.proSe ? proSeBeat(stageId, run.pack, bench) : baseBeat;
   const baseMeta = STAGES.find((stage) => stage.id === stageId);
   const meta = baseMeta ? stageMeta(baseMeta, Boolean(run.config.proSe)) : baseMeta;
   const stages = stageList(run).map((stage) => stageMeta(stage, Boolean(run.config.proSe)));
@@ -50,7 +51,10 @@ export default function CaseRoom({
             <Rule>{caseNumber(run)}</Rule>
             <span className="h-3 w-px bg-line" />
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-              {run.state.trialCourt} · {run.state.name}
+              {courtLabel(run)} · {run.state.name}
+            </span>
+            <span className="rounded-sm border border-brass/35 bg-brass/[0.07] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-brass/90">
+              {trialLabel(run)}
             </span>
           </div>
           <h2 className="mt-2 font-serif text-2xl text-parchment">
@@ -296,7 +300,7 @@ export default function CaseRoom({
                   {meterDelta(chosen).map((delta) => (
                     <DeltaChip
                       key={delta.key}
-                      label={meterMeta(delta.key, Boolean(run.config.proSe)).short}
+                      label={meterMeta(delta.key, Boolean(run.config.proSe), bench).short}
                       value={delta.value}
                     />
                   ))}
@@ -332,7 +336,7 @@ export default function CaseRoom({
           <Panel className="p-4">
             <Rule className="text-muted">Standing</Rule>
             <div className="mt-3">
-              <MeterGrid meters={run.meters} proSe={run.config.proSe} />
+              <MeterGrid meters={run.meters} proSe={run.config.proSe} bench={bench} />
             </div>
             <p className="mt-3 border-t border-line-soft pt-2 text-[10px] leading-relaxed text-muted">
               Your record matters, not just the verdict.
