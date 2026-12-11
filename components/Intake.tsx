@@ -5,7 +5,7 @@ import type { ChargeCategory, CourtLevel, RunConfig, TrialMode } from "@/lib/typ
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/types";
 import { STATES } from "@/lib/states";
 import { matchPack, packsFor, ALL_PACKS } from "@/lib/scenarios";
-import { detectCategory, type CustomInput, type ExtractedFile } from "@/lib/custom";
+import { detectMatter, type CustomInput, type ExtractedFile } from "@/lib/custom";
 import { Panel, Rule, Wordmark } from "./ui";
 
 const STEPS = ["Jurisdiction", "Method", "Case", "Review"];
@@ -27,6 +27,11 @@ export default function Intake({
   const [stateId, setStateId] = useState("ca");
   const [mode, setMode] = useState<"random" | "specific" | "custom">("specific");
   const [category, setCategory] = useState<ChargeCategory>("dui");
+  const [matterType, setMatterType] = useState("");
+  const [suggestedMatter, setSuggestedMatter] = useState<{
+    category: ChargeCategory;
+    label: string;
+  } | null>(null);
   const [query, setQuery] = useState("");
   const [selectedPackId, setSelectedPackId] = useState<string>("");
   const [customFiles, setCustomFiles] = useState<ExtractedFile[]>([]);
@@ -100,6 +105,7 @@ export default function Intake({
       onBegin(config, {
         files: customFiles,
         category,
+        matterType,
         clientName,
         notes,
         state,
@@ -177,8 +183,14 @@ export default function Intake({
         );
       }
 
-      const combined = accepted.map((item) => item.text).join(" ");
-      if (combined.trim().length > 20) setCategory(detectCategory(combined));
+      // Name the matter from the new text, unless the player already typed one.
+      const combined = [...customFiles, ...accepted].map((item) => item.text).join(" ");
+      if (combined.trim().length > 20) {
+        const detected = detectMatter(combined);
+        setSuggestedMatter(detected);
+        setCategory(detected.category);
+        setMatterType((current) => (current.trim() ? current : detected.label));
+      }
     } catch {
       setUploadError("Could not read those files. Try smaller files or another format.");
     } finally {
@@ -534,6 +546,7 @@ export default function Intake({
             {mode === "custom" ? (
               <div className="mt-6 grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
                 <div>
+                  <div className="rule-label mb-2 text-muted">Which law applies</div>
                   <div className="flex flex-wrap gap-2">
                     {CATEGORY_ORDER.map((key) => (
                       <button
@@ -679,9 +692,33 @@ export default function Intake({
                       />
                     </div>
                     <div>
-                      <div className="rule-label mb-2 text-muted">Matter type</div>
-                      <div className="rounded-sm border border-line-soft bg-ink-2 px-3 py-2.5 text-sm text-parchment-dim">
-                        {CATEGORY_META[category].label}
+                      <label htmlFor="custom-matter" className="rule-label mb-2 block text-muted">
+                        Matter type
+                      </label>
+                      <input
+                        id="custom-matter"
+                        value={matterType}
+                        onChange={(event) => setMatterType(event.target.value)}
+                        placeholder={`e.g. ${CATEGORY_META[category].label}`}
+                        className="w-full rounded-sm border border-line-soft bg-ink-2 px-3 py-2.5 text-sm text-parchment placeholder:text-muted/50 focus:border-brass/60 focus:outline-none"
+                      />
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] leading-relaxed text-muted">
+                        <span>
+                          {suggestedMatter
+                            ? `Read from your files: ${suggestedMatter.label}`
+                            : "Add files to read a matter type, or type your own."}
+                        </span>
+                        {suggestedMatter && suggestedMatter.label !== matterType.trim() && (
+                          <button
+                            onClick={() => {
+                              setMatterType(suggestedMatter.label);
+                              setCategory(suggestedMatter.category);
+                            }}
+                            className="font-mono text-[9px] uppercase tracking-[0.12em] text-brass hover:text-[#d8b25a]"
+                          >
+                            Use it
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -901,7 +938,7 @@ export default function Intake({
                     {mode === "random"
                       ? `One case drawn from ${ALL_PACKS.length} files`
                       : mode === "custom"
-                        ? `${customFiles.length} ${customFiles.length === 1 ? "file" : "files"} · ${CATEGORY_META[category].label}`
+                        ? `${customFiles.length} ${customFiles.length === 1 ? "file" : "files"} · ${matterType.trim() || CATEGORY_META[category].label}`
                         : activePack?.tagline}
                   </div>
                   {proSe && (

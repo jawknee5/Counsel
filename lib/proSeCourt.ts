@@ -367,7 +367,9 @@ export function proSeBeat(stage: string, pack: ScenarioPack, bench = false): Pro
   const beat = BEATS[stage] ?? BEATS.intake;
   const tokens: Record<string, string> = {
     client: pack.client.name,
-    charge: CATEGORY_META[pack.category].label.toLowerCase().replace(" & ", " and "),
+    charge: (pack.matterType ?? CATEGORY_META[pack.category].label)
+      .toLowerCase()
+      .replace(" & ", " and "),
     evidence: evidencePhrase(pack.evidence[0]?.label ?? "evidence"),
     fact: pack.facts[0] ?? pack.arrestSummary,
     // A saved run may hold a pack from before this field existed.

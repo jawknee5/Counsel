@@ -19,6 +19,8 @@ export interface ExtractedFile {
 export interface CustomInput {
   files: ExtractedFile[];
   category: ChargeCategory;
+  /** Matter type the player typed, or the one read from the files. */
+  matterType?: string;
   clientName: string;
   notes: string;
   state: StateProfile;
@@ -30,6 +32,61 @@ const KEYWORDS: Record<ChargeCategory, string[]> = {
   drug: ["drug", "possession", "controlled substance", "cocaine", "heroin", "meth", "marijuana", "fentanyl", "paraphernalia", "narcotic"],
   assault: ["assault", "battery", "fight", "punch", "struck", "self-defense", "self defense", "strangulation", "domestic violence"],
 };
+
+// Named matters, used to name the case from the uploaded text. Each one maps
+// to the law bucket that supplies the statutes.
+const MATTER_TYPES: Array<{
+  label: string;
+  category: ChargeCategory;
+  phrases: string[];
+}> = [
+  {
+    label: "Driving under the influence",
+    category: "dui",
+    phrases: [
+      "driving under the influence",
+      "drunk driving",
+      "impaired driving",
+      "dui",
+      "dwi",
+      "23152",
+      "breath test",
+      "blood alcohol",
+      "field sobriety",
+    ],
+  },
+  { label: "Burglary", category: "theft", phrases: ["burglary", "breaking and entering", "unlawful entry"] },
+  { label: "Robbery", category: "theft", phrases: ["robbery", "stole by force", "armed robbery"] },
+  { label: "Embezzlement", category: "theft", phrases: ["embezzle", "embezzlement", "misappropriated funds"] },
+  { label: "Shoplifting", category: "theft", phrases: ["shoplift", "shoplifting", "loss prevention"] },
+  { label: "Theft", category: "theft", phrases: ["theft", "larceny", "stolen property", "petty theft", "grand theft"] },
+  { label: "Possession for sale", category: "drug", phrases: ["possession for sale", "intent to sell", "intent to distribute", "with intent to deliver"] },
+  { label: "Drug possession", category: "drug", phrases: ["controlled substance", "drug possession", "cocaine", "methamphetamine", "heroin", "fentanyl", "marijuana", "paraphernalia"] },
+  { label: "Domestic violence", category: "assault", phrases: ["domestic violence", "domestic battery", "strangulation", "family member", "household member", "intimate partner"] },
+  { label: "Assault with a deadly weapon", category: "assault", phrases: ["assault with a deadly weapon", "deadly weapon", "brandished"] },
+  { label: "Battery", category: "assault", phrases: ["battery", "punched", "struck", "slapped"] },
+  { label: "Assault", category: "assault", phrases: ["assault", "fight", "self-defense", "self defense"] },
+];
+
+/** Names the matter from the file text, and picks the law bucket it belongs to. */
+export function detectMatter(text: string): { category: ChargeCategory; label: string } {
+  const haystack = text.toLowerCase();
+  let best: { category: ChargeCategory; label: string } | null = null;
+  let bestScore = 0;
+  for (const matter of MATTER_TYPES) {
+    let score = 0;
+    for (const phrase of matter.phrases) {
+      if (haystack.includes(phrase)) score += phrase.length > 6 ? 2 : 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = { category: matter.category, label: matter.label };
+    }
+  }
+  if (best) return best;
+  const category = detectCategory(text);
+  return { category, label: CATEGORY_META[category].label };
+}
 
 export function detectCategory(text: string): ChargeCategory {
   const haystack = text.toLowerCase();
@@ -100,6 +157,7 @@ export function dedupeFiles(files: ExtractedFile[]): ExtractedFile[] {
 
 export function buildCustomPack(input: CustomInput): ScenarioPack {
   const { category, state, notes } = input;
+  const matterType = input.matterType?.trim() || CATEGORY_META[category].label;
   const files = dedupeFiles(input.files).slice(0, 12);
   const documents = files.filter((file) => file.kind === "document" && file.text.trim());
   const combined = documents.map((file) => file.text).join("\n");
@@ -134,14 +192,15 @@ export function buildCustomPack(input: CustomInput): ScenarioPack {
     allSentences[0] ??
     (notes.trim()
       ? notes.trim()
-      : `A ${CATEGORY_META[category].label.toLowerCase()} matter built from your material.`);
+      : `A ${matterType.toLowerCase()} matter built from your material.`);
 
   return {
     id: `custom-${state.id}-${category}-${files.length}-${clientName.length}`,
     category,
+    matterType,
     title: `State v. ${lastInitial(clientName) || "Client"}`,
     tagline: `Custom case · ${files.length} uploaded ${files.length === 1 ? "file" : "files"}`,
-    keywords: [CATEGORY_META[category].short, ...KEYWORDS[category].slice(0, 4)],
+    keywords: [matterType, CATEGORY_META[category].short, ...KEYWORDS[category].slice(0, 4)],
     client: {
       name: clientName,
       age: 0,
@@ -174,7 +233,7 @@ export function buildCustomPack(input: CustomInput): ScenarioPack {
     exposure: status?.penalty ?? "Exposure depends on the final charge and the record.",
     beats: buildCustomBeats({
       client: clientName,
-      charge: status?.title ?? CATEGORY_META[category].label,
+      charge: status?.title ?? matterType,
       category,
       facts,
       evidenceCount: evidence.length,

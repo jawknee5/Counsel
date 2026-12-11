@@ -139,7 +139,7 @@ export default function CaseRoom({
           <Panel className="p-4">
             <Rule className="text-muted">Charged with</Rule>
             <div className="mt-2 text-xs text-parchment">
-              {CATEGORY_META[run.pack.category].label}
+              {run.pack.matterType ?? CATEGORY_META[run.pack.category].label}
             </div>
             <ul className="mt-2 space-y-1">
               {run.state.statutes[run.pack.category].map((statute) => (

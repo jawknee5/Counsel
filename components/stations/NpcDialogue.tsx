@@ -28,7 +28,7 @@ export default function NpcDialogue({
   const proSe = Boolean(run.config.proSe);
   const values = {
     client: run.pack.client.name,
-    charge: CATEGORY_META[run.pack.category].label,
+    charge: run.pack.matterType ?? CATEGORY_META[run.pack.category].label,
     state: run.state.name,
     court: courtLabel(run),
     arraign: run.state.arraignment,

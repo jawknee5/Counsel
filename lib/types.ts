@@ -302,6 +302,8 @@ export interface Beat {
 export interface ScenarioPack {
   id: string;
   category: ChargeCategory;
+  /** Free-text name of the matter, e.g. "Domestic violence". Falls back to the category label. */
+  matterType?: string;
   title: string;
   tagline: string;
   keywords: string[];

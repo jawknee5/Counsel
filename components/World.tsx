@@ -249,7 +249,7 @@ export default function World({
               {objectivesOpen && (
               <div className="mt-2 rounded-sm border border-line-soft bg-ink/85 p-3 backdrop-blur">
               <div className="font-mono text-[8px] uppercase tracking-[0.16em] text-brass">
-                {caseNumber(run)} · {CATEGORY_META[run.pack.category].short}
+                {caseNumber(run)} · {run.pack.matterType ?? CATEGORY_META[run.pack.category].short}
               </div>
               <div className="mt-1 truncate font-serif text-sm text-parchment">
                 {run.pack.title}
