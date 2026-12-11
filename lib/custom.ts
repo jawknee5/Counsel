@@ -68,8 +68,8 @@ const MATTER_TYPES: Array<{
   { label: "Assault", category: "assault", phrases: ["assault", "fight", "self-defense", "self defense"] },
 ];
 
-/** Names the matter from the file text, and picks the law bucket it belongs to. */
-export function detectMatter(text: string): { category: ChargeCategory; label: string } {
+/** Finds a named matter in the text, or nothing when no phrase matches. */
+export function matchMatter(text: string): { category: ChargeCategory; label: string } | null {
   const haystack = text.toLowerCase();
   let best: { category: ChargeCategory; label: string } | null = null;
   let bestScore = 0;
@@ -83,6 +83,12 @@ export function detectMatter(text: string): { category: ChargeCategory; label: s
       best = { category: matter.category, label: matter.label };
     }
   }
+  return best;
+}
+
+/** Names the matter from the file text, and picks the law bucket it belongs to. */
+export function detectMatter(text: string): { category: ChargeCategory; label: string } {
+  const best = matchMatter(text);
   if (best) return best;
   const category = detectCategory(text);
   return { category, label: CATEGORY_META[category].label };

@@ -5,7 +5,7 @@ import type { ChargeCategory, CourtLevel, RunConfig, TrialMode } from "@/lib/typ
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/types";
 import { STATES } from "@/lib/states";
 import { matchPack, packsFor, ALL_PACKS } from "@/lib/scenarios";
-import { detectMatter, type CustomInput, type ExtractedFile } from "@/lib/custom";
+import { detectMatter, matchMatter, type CustomInput, type ExtractedFile } from "@/lib/custom";
 import { Panel, Rule, Wordmark } from "./ui";
 
 const STEPS = ["Jurisdiction", "Method", "Case", "Review"];
@@ -554,23 +554,6 @@ export default function Intake({
             {mode === "custom" ? (
               <div className="mt-6 grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
                 <div>
-                  <div className="rule-label mb-2 text-muted">Which law applies</div>
-                  <div className="flex flex-wrap gap-2">
-                    {CATEGORY_ORDER.map((key) => (
-                      <button
-                        key={key}
-                        onClick={() => setCategory(key)}
-                        className={`rounded-full border px-4 py-1.5 text-xs transition ${
-                          category === key
-                            ? "border-brass bg-brass/10 text-brass"
-                            : "border-line-soft text-muted hover:border-line hover:text-parchment"
-                        }`}
-                      >
-                        {CATEGORY_META[key].label}
-                      </button>
-                    ))}
-                  </div>
-
                   <div
                     ref={dropZoneRef}
                     role="button"
@@ -733,7 +716,13 @@ export default function Intake({
                       <input
                         id="custom-matter"
                         value={matterType}
-                        onChange={(event) => setMatterType(event.target.value)}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setMatterType(value);
+                          // A typed matter names the law too, when it is one we know.
+                          const matchedMatter = matchMatter(value);
+                          if (matchedMatter) setCategory(matchedMatter.category);
+                        }}
                         placeholder={`e.g. ${CATEGORY_META[category].label}`}
                         className="w-full rounded-sm border border-line-soft bg-ink-2 px-3 py-2.5 text-sm text-parchment placeholder:text-muted/50 focus:border-brass/60 focus:outline-none"
                       />
