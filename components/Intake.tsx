@@ -33,6 +33,8 @@ export default function Intake({
   const [clientName, setClientName] = useState("");
   const [notes, setNotes] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -526,10 +528,42 @@ export default function Intake({
 
                   <label
                     htmlFor="custom-files"
+                    onDragEnter={(event) => {
+                      event.preventDefault();
+                      if (uploading || fileSlotsLeft === 0) return;
+                      dragDepth.current += 1;
+                      setDragging(true);
+                    }}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      if (uploading || fileSlotsLeft === 0) return;
+                      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+                      setDragging(true);
+                    }}
+                    onDragLeave={(event) => {
+                      event.preventDefault();
+                      dragDepth.current = Math.max(0, dragDepth.current - 1);
+                      if (dragDepth.current === 0) setDragging(false);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      dragDepth.current = 0;
+                      setDragging(false);
+                      if (uploading || fileSlotsLeft === 0) {
+                        if (fileSlotsLeft === 0)
+                          setUploadError(
+                            "The case file is full (12 files). Remove a file to add another.",
+                          );
+                        return;
+                      }
+                      void handleFiles(event.dataTransfer.files);
+                    }}
                     className={`mt-4 block cursor-pointer rounded-md border border-dashed p-6 text-center transition ${
-                      uploading
-                        ? "border-brass/60 bg-brass/[0.04]"
-                        : "border-line hover:border-brass/50"
+                      dragging
+                        ? "border-brass bg-brass/[0.09]"
+                        : uploading
+                          ? "border-brass/60 bg-brass/[0.04]"
+                          : "border-line hover:border-brass/50"
                     }`}
                   >
                     <input
@@ -546,7 +580,9 @@ export default function Intake({
                         ? "Reading your files…"
                         : fileSlotsLeft === 0
                           ? "The case file is full"
-                          : "Drop files here, or click to choose"}
+                          : dragging
+                            ? "Release to add these files"
+                            : "Drop files here, or click to choose"}
                     </div>
                     <div className="mt-1 text-[11px] leading-relaxed text-muted">
                       {fileSlotsLeft === 0
