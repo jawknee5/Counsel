@@ -241,7 +241,7 @@ export const FINDING_CHOICES: FindingChoice[] = [
     label: "Call the guest from room four",
     detail: "She heard a door and a car around two in the morning.",
     outcome:
-      "The guest from room four takes the stand and gives what she heard, not what she guessed. She keeps to the door, the car, and the time, and the jury writes it down.",
+      "The guest from room four takes the stand and gives what she heard, not what she guessed. She keeps to the door, the car, and the time, and the room writes it down.",
     lesson:
       "Keep a witness to what she saw and heard. Guesses on the stand give the other side an opening.",
     effects: { caseStrength: 7, jury: 5 },

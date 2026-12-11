@@ -10,6 +10,7 @@ import type {
   StateProfile,
 } from "./types";
 import { ALL_PACKS, pickPack } from "./scenarios";
+import { benchBeat } from "./bench";
 import { getState } from "./states";
 
 export const STARTING_METERS: Meters = {
@@ -55,11 +56,12 @@ export function createRun(
     : undefined;
   const pack =
     customPack ?? pinned ?? pickPack(config.category, config.requestedCharge, mode);
+  const beats = buildBeats(pack);
   return {
     config: { ...config, packId: pack.id },
     state,
     pack,
-    beats: buildBeats(pack),
+    beats: config.trial === "bench" ? beats.map(benchBeat) : beats,
     index: 0,
     meters: { ...STARTING_METERS },
     log: [],
