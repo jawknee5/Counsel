@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:bench": "node scripts/check-bench-jury.mjs"
   },
   "dependencies": {
     "@types/three": "^0.187.0",

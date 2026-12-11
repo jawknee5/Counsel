@@ -76,7 +76,7 @@ const SWAPS: [string, string][] = [
   ],
   [
     "Jury instructions are the law the jury applies. Counsel must request instructions that fit the facts and object on the record when they are refused.",
-    "Jury instructions are the law the judge applies. Counsel must request instructions that fit the facts and object on the record when they are refused.",
+    "Jury instructions are the law the court applies. Counsel must request instructions that fit the facts and object on the record when they are refused.",
   ],
   [
     "When a jury reviews evidence, tell them what it does and does not establish. A limiting instruction is a closing argument in miniature.",
