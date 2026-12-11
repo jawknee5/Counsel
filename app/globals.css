@@ -26,6 +26,11 @@ body {
   height: 100%;
 }
 
+/* Keyboard jumps and anchor links glide instead of hopping. */
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background-color: var(--color-ink);
   color: var(--color-parchment);
@@ -87,8 +92,10 @@ body::before {
     linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0));
 }
 
+/* Fills backwards only. "both" would leave a transform on the whole page
+   section, which keeps it in one composited layer and makes scrolling choppy. */
 .fade-rise {
-  animation: fadeRise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: fadeRise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 
 @keyframes fadeRise {
