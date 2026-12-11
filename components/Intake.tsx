@@ -43,7 +43,7 @@ export default function Intake({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const dropZoneRef = useRef<HTMLLabelElement | null>(null);
+  const dropZoneRef = useRef<HTMLDivElement | null>(null);
   const fileLimit = 12;
   const fileSlotsLeft = Math.max(0, fileLimit - customFiles.length);
 
@@ -571,8 +571,11 @@ export default function Intake({
                     ))}
                   </div>
 
-                  <label
+                  <div
                     ref={dropZoneRef}
+                    role="button"
+                    tabIndex={-1}
+                    aria-label="Upload case files"
                     className={`relative mt-4 block rounded-md border border-dashed p-6 text-center transition focus-within:border-brass/70 ${
                       dragging
                         ? "border-brass bg-brass/[0.09]"
@@ -625,7 +628,27 @@ export default function Intake({
                         ? "Remove a file to add another. The limit is 12 files."
                         : `PDF, DOCX, TXT, MD, CSV, HTML, RTF and photos. ${fileSlotsLeft} ${fileSlotsLeft === 1 ? "slot" : "slots"} left, 50 MB each.`}
                     </div>
-                  </label>
+                    {/* A second way in, in case the browser ignores a click on the
+                        file input itself. */}
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (uploading) return;
+                        if (fileSlotsLeft === 0) {
+                          setUploadError(
+                            "The case file is full (12 files). Remove a file to add another.",
+                          );
+                          return;
+                        }
+                        fileInputRef.current?.click();
+                      }}
+                      className="relative z-20 mt-3 rounded-sm border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-parchment-dim transition hover:border-brass/60 hover:text-parchment"
+                    >
+                      Choose files
+                    </button>
+                  </div>
 
                   {uploadError && (
                     <p className="mt-2 text-[11px] text-oxblood">{uploadError}</p>
