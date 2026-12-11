@@ -7,3 +7,6 @@ build/
 .env.*
 .DS_Store
 *.log
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/
