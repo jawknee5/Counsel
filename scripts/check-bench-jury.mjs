@@ -8,7 +8,7 @@ import path from "node:path";
 
 // Text that may keep the word, with the reason. Everything else must be clean.
 const ALLOWED = [
-  "bulletin board about jury duty",
+  // The legal name for the instructions the court reads before it decides.
   "Jury instructions are the law the court applies",
 ];
 

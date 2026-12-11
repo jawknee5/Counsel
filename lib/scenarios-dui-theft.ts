@@ -771,7 +771,7 @@ const EMPLOYEE_PACK: ScenarioPack = {
       id: "emp-plea",
       stage: "plea",
       scene:
-        "Kessler meets you in the hallway outside Department 9 with a folder under one arm. The offer is already on paper: misdemeanor theft, full restitution, eighteen months of probation, dismissal after twelve. Devin stands ten feet away, pretending to read a bulletin board about jury duty.",
+        "Kessler meets you in the hallway outside Department 9 with a folder under one arm. The offer is already on paper: misdemeanor theft, full restitution, eighteen months of probation, dismissal after twelve. Devin stands ten feet away, pretending to read a bulletin board about a lost dog.",
       question: "Kessler offers a misdemeanor with probation. Do you counter or advise the client to take it?",
       choices: [
         {
