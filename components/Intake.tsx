@@ -43,6 +43,7 @@ export default function Intake({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dropZoneRef = useRef<HTMLLabelElement | null>(null);
   const fileLimit = 12;
   const fileSlotsLeft = Math.max(0, fileLimit - customFiles.length);
 
@@ -54,11 +55,18 @@ export default function Intake({
 
     function onDragOver(event: DragEvent) {
       if (!hasFiles(event)) return;
+      // The box sets its own cursor; anywhere else shows that a drop is refused.
+      const target = event.target as Node | null;
+      if (target && dropZoneRef.current?.contains(target)) return;
       event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
     }
 
     function onDrop(event: DragEvent) {
       if (!hasFiles(event)) return;
+      // The box must keep the browser's own drop, which fills the file input.
+      const target = event.target as Node | null;
+      if (target && dropZoneRef.current?.contains(target)) return;
       event.preventDefault();
     }
 
@@ -564,38 +572,8 @@ export default function Intake({
                   </div>
 
                   <label
-                    htmlFor="custom-files"
-                    onDragEnter={(event) => {
-                      event.preventDefault();
-                      if (uploading || fileSlotsLeft === 0) return;
-                      dragDepth.current += 1;
-                      setDragging(true);
-                    }}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                      if (uploading || fileSlotsLeft === 0) return;
-                      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-                      setDragging(true);
-                    }}
-                    onDragLeave={(event) => {
-                      event.preventDefault();
-                      dragDepth.current = Math.max(0, dragDepth.current - 1);
-                      if (dragDepth.current === 0) setDragging(false);
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      dragDepth.current = 0;
-                      setDragging(false);
-                      if (uploading || fileSlotsLeft === 0) {
-                        if (fileSlotsLeft === 0)
-                          setUploadError(
-                            "The case file is full (12 files). Remove a file to add another.",
-                          );
-                        return;
-                      }
-                      void handleFiles(event.dataTransfer.files);
-                    }}
-                    className={`mt-4 block cursor-pointer rounded-md border border-dashed p-6 text-center transition ${
+                    ref={dropZoneRef}
+                    className={`relative mt-4 block rounded-md border border-dashed p-6 text-center transition focus-within:border-brass/70 ${
                       dragging
                         ? "border-brass bg-brass/[0.09]"
                         : uploading
@@ -603,14 +581,35 @@ export default function Intake({
                           : "border-line hover:border-brass/50"
                     }`}
                   >
+                    {/* The real file input covers the box. A click lands on the
+                        input, so the system picker opens, and a dropped file is
+                        taken by the input itself. */}
                     <input
                       ref={fileInputRef}
                       id="custom-files"
                       type="file"
                       multiple
                       disabled={uploading || fileSlotsLeft === 0}
-                      className="sr-only"
+                      aria-label="Choose case files"
+                      className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
                       onChange={(event) => void handleFiles(event.target.files)}
+                      onDragEnter={() => {
+                        if (uploading || fileSlotsLeft === 0) return;
+                        dragDepth.current += 1;
+                        setDragging(true);
+                      }}
+                      onDragOver={() => {
+                        if (uploading || fileSlotsLeft === 0) return;
+                        setDragging(true);
+                      }}
+                      onDragLeave={() => {
+                        dragDepth.current = Math.max(0, dragDepth.current - 1);
+                        if (dragDepth.current === 0) setDragging(false);
+                      }}
+                      onDrop={() => {
+                        dragDepth.current = 0;
+                        setDragging(false);
+                      }}
                     />
                     <div className="font-serif text-lg text-parchment">
                       {uploading
