@@ -5,7 +5,7 @@ import { CATEGORY_META, STAGES, meterMeta, stageMeta } from "@/lib/types";
 import { caseNumber, meterDelta, stageList, type Run } from "@/lib/engine";
 import { lawForStage } from "@/lib/law";
 import { proSeBeat } from "@/lib/proSeCourt";
-import { findingsFromFlags } from "@/lib/game/findings";
+import { findingChoices, findingsFromFlags } from "@/lib/game/findings";
 import { DeltaChip, MeterGrid, Panel, Rule, SideDot } from "./ui";
 
 export default function CaseRoom({
@@ -38,6 +38,7 @@ export default function CaseRoom({
       : run.pack.facts;
   const exposure = proSe ? (run.pack.proSe?.exposure ?? run.pack.exposure) : run.pack.exposure;
   const fieldFindings = findingsFromFlags(run.flags);
+  const options = beat ? [...beat.choices, ...findingChoices(stageId, run.flags)] : [];
   const developments = run.flags.filter((flag) => !flag.startsWith("finding:"));
   const isLast = run.index === run.beats.length - 1;
 
@@ -249,7 +250,7 @@ export default function CaseRoom({
             </div>
 
             <div className="mt-4 space-y-2">
-              {beat?.choices.map((choice, i) => {
+              {options.map((choice, i) => {
                 const picked = chosen?.id === choice.id;
                 return (
                   <button
@@ -271,6 +272,11 @@ export default function CaseRoom({
                       <span className="mt-0.5 block text-[11px] text-muted">
                         {choice.detail}
                       </span>
+                      {choice.id.startsWith("found-") && (
+                        <span className="mt-1 inline-block rounded-sm border border-brass/35 bg-brass/[0.07] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] text-brass/90">
+                          From your notes
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
