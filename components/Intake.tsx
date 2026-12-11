@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChargeCategory, CourtLevel, RunConfig, TrialMode } from "@/lib/types";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/types";
 import { STATES } from "@/lib/states";
@@ -40,6 +40,30 @@ export default function Intake({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const fileLimit = 12;
   const fileSlotsLeft = Math.max(0, fileLimit - customFiles.length);
+
+  // A file dropped outside the upload box would make the browser open it and
+  // leave the intake. Stop that, and let only the box take file drops.
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) =>
+      Array.from(event.dataTransfer?.types ?? []).includes("Files");
+
+    function onDragOver(event: DragEvent) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+    }
+
+    function onDrop(event: DragEvent) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+    }
+
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
 
   const state = useMemo(
     () => STATES.find((s) => s.id === stateId) ?? STATES[0],
