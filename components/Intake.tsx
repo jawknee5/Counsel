@@ -42,6 +42,7 @@ export default function Intake({
   const dragDepth = useRef(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
+  const [pickerNote, setPickerNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dropZoneRef = useRef<HTMLDivElement | null>(null);
   const fileLimit = 12;
@@ -123,10 +124,35 @@ export default function Intake({
     onBegin(config);
   }
 
+  // Open the browser's file window. showPicker() is the direct way; some
+  // browsers refuse it, so fall back to a plain click on the input.
+  function openFilePicker() {
+    const input = fileInputRef.current;
+    if (!input) return;
+    setPickerNote(null);
+    try {
+      input.showPicker();
+      return;
+    } catch {
+      // Not allowed here. Try the older path below.
+    }
+    try {
+      input.click();
+    } catch {
+      // Keep going: the note below covers a refusal that stays silent.
+    }
+    if (typeof window !== "undefined" && window.self !== window.top) {
+      setPickerNote(
+        "This frame blocks the browser file window. Open the site in its own tab, or drag the files onto the box.",
+      );
+    }
+  }
+
   async function handleFiles(list: FileList | null) {
     if (!list || list.length === 0 || uploading) return;
     setUploadError(null);
     setUploadNote(null);
+    setPickerNote(null);
 
     const requested = Array.from(list);
     const remaining = fileLimit - customFiles.length;
@@ -153,8 +179,14 @@ export default function Intake({
     setUploading(true);
     const form = new FormData();
     picked.forEach((file) => form.append("files", file));
+    const stop = new AbortController();
+    const timer = window.setTimeout(() => stop.abort(), 60_000);
     try {
-      const response = await fetch("/api/extract", { method: "POST", body: form });
+      const response = await fetch("/api/extract", {
+        method: "POST",
+        body: form,
+        signal: stop.signal,
+      });
       if (!response.ok) throw new Error("Upload failed");
       const data = (await response.json()) as {
         files: Array<{
@@ -202,6 +234,7 @@ export default function Intake({
     } catch {
       setUploadError("Could not read those files. Try smaller files or another format.");
     } finally {
+      window.clearTimeout(timer);
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
@@ -597,7 +630,12 @@ export default function Intake({
                         setDragging(false);
                       }}
                     />
-                    <div className="font-serif text-lg text-parchment">
+                    {/* A label, so the box opens the file window even when a
+                        script click is refused. */}
+                    <label
+                      htmlFor="custom-files"
+                      className="relative z-20 block cursor-pointer font-serif text-lg text-parchment"
+                    >
                       {uploading
                         ? "Reading your files…"
                         : fileSlotsLeft === 0
@@ -605,7 +643,7 @@ export default function Intake({
                           : dragging
                             ? "Release to add these files"
                             : "Drop files here, or click to choose"}
-                    </div>
+                    </label>
                     <div className="mt-1 text-[11px] leading-relaxed text-muted">
                       {fileSlotsLeft === 0
                         ? "Remove a file to add another. The limit is 12 files."
@@ -625,7 +663,7 @@ export default function Intake({
                           );
                           return;
                         }
-                        fileInputRef.current?.click();
+                        openFilePicker();
                       }}
                       className="relative z-20 mt-3 rounded-sm border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-parchment-dim transition hover:border-brass/60 hover:text-parchment"
                     >
@@ -644,6 +682,11 @@ export default function Intake({
                         className="inline-block max-w-full align-middle text-[10px] text-muted file:mr-2 file:cursor-pointer file:rounded-sm file:border file:border-line-soft file:bg-ink-2 file:px-2 file:py-1 file:font-mono file:text-[9px] file:uppercase file:tracking-[0.12em] file:text-parchment-dim hover:file:border-brass/50"
                       />
                     </div>
+                    {pickerNote && (
+                      <div className="relative z-20 mt-2 rounded-sm border border-oxblood/40 bg-oxblood/[0.06] px-2 py-1.5 text-left text-[10px] leading-relaxed text-oxblood">
+                        {pickerNote}
+                      </div>
+                    )}
                   </div>
 
                   {uploadError && (
