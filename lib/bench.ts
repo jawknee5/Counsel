@@ -59,8 +59,8 @@ const SWAPS: [string, string][] = [
     "At 5:20 p.m. the judge asks to see the doorbell video again.",
   ],
   [
-    "The jury sends a note. They want one exhibit read back. ${client} looks at the table, then at you. The room is very quiet while the judge decides.",
-    "The judge asks for one exhibit to be read back. ${client} looks at the table, then at you. The room is very quiet while the judge decides.",
+    "The jury sends a note. They want one exhibit read back.",
+    "The judge asks for one exhibit to be read back.",
   ],
   [
     "The judge reads the exhibit and instructs the jury on what it does not prove. The note goes back with the jury, and the instruction goes with it.",

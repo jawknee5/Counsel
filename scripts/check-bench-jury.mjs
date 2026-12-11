@@ -24,6 +24,8 @@ try {
       "node_modules/typescript/bin/tsc",
       "lib/scenarios.ts",
       "lib/bench.ts",
+      "lib/custom.ts",
+      "lib/states.ts",
       "--outDir",
       out,
       "--rootDir",
@@ -42,6 +44,29 @@ try {
   const require = createRequire(import.meta.url);
   const { ALL_PACKS } = require(path.join(out, "scenarios.js"));
   const { benchBeat } = require(path.join(out, "bench.js"));
+  const { buildCustomPack } = require(path.join(out, "custom.js"));
+  const { getState } = require(path.join(out, "states.js"));
+  const { CATEGORY_ORDER } = require(path.join(out, "types.js"));
+
+  // A pack built from uploaded files, so custom case text is checked too.
+  const customPack = buildCustomPack({
+    files: [
+      {
+        name: "case-memo.txt",
+        type: "text/plain",
+        kind: "document",
+        size: 220,
+        text:
+          "Police report and defense memo. The charge is assault and battery. The officer wore a body camera at the scene and the client says the contact was an accident. The witness gave a statement to the deputy.",
+      },
+    ],
+    category: "assault",
+    clientName: "Test Client",
+    notes: "",
+    state: getState("nv"),
+  });
+
+  const packs = [...ALL_PACKS, customPack];
 
   /** Every player-visible line in a pack, with a label for the report. */
   const lines = (pack) => {
@@ -73,7 +98,7 @@ try {
     return found.filter(([, text]) => typeof text === "string" && text.length > 0);
   };
 
-  for (const pack of ALL_PACKS) {
+  for (const pack of packs) {
     const rewritten = {
       ...pack,
       beats: pack.beats.map(benchBeat),
@@ -88,7 +113,7 @@ try {
 
   console.log(
     failures === 0
-      ? `Bench-trial check passed: ${ALL_PACKS.length} packs have no jury wording left.`
+      ?       `Bench-trial check passed: ${packs.length} packs have no jury wording left.`
       : `Bench-trial check failed: ${failures} line(s) still mention a jury.`,
   );
 } finally {
