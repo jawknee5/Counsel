@@ -243,17 +243,17 @@ const SWAPS: [string, string][] = [
     "Ask for an explanation. The judge decides the law; the jury decides the facts.",
     "Ask for an explanation. In a bench trial the judge decides the law and the facts.",
   ],
-  ["The jury is seated. The prosecutor gives an opening", "The judge takes the bench and no jury is seated. The prosecutor gives an opening"],
+  ["The jury is seated. The prosecutor gives an opening", "The judge takes the bench alone. The prosecutor gives an opening"],
   [
-    "The jury comes back. The judge reads the verdict on the {charge} charge and sets a sentencing date.",
-    "The judge returns to the bench and reads the ruling on the {charge} charge and sets a sentencing date.",
+    "The jury comes back. The judge reads the verdict on the",
+    "The judge returns to the bench and reads the ruling on the",
   ],
   [
     "The state calls its first witness. The direct examination is smooth, and the timeline is clean until the moment the witness reaches the search. There, the story skips forward. The jury is taking notes.",
     "The state calls its first witness. The direct examination is smooth, and the timeline is clean until the moment the witness reaches the search. There, the story skips forward. The judge is taking notes.",
   ],
   ["Technically bold, confusing to a jury", "Technically bold, confusing to the judge"],
-  ["The jury is seated.", "The judge takes the bench and no jury is seated."],
+  ["The jury is seated.", "The judge takes the bench alone."],
 ];
 
 /** Rewrite one piece of authored text for a bench trial. */

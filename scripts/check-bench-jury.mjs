@@ -26,6 +26,7 @@ try {
       "lib/bench.ts",
       "lib/custom.ts",
       "lib/states.ts",
+      "lib/proSeCourt.ts",
       "--outDir",
       out,
       "--rootDir",
@@ -46,7 +47,8 @@ try {
   const { benchBeat } = require(path.join(out, "bench.js"));
   const { buildCustomPack } = require(path.join(out, "custom.js"));
   const { getState } = require(path.join(out, "states.js"));
-  const { CATEGORY_ORDER } = require(path.join(out, "types.js"));
+  const { STAGES } = require(path.join(out, "types.js"));
+  const { proSeBeat } = require(path.join(out, "proSeCourt.js"));
 
   // A pack built from uploaded files, so custom case text is checked too.
   const customPack = buildCustomPack({
@@ -98,22 +100,39 @@ try {
     return found.filter(([, text]) => typeof text === "string" && text.length > 0);
   };
 
+  /** Report one line if it still mentions a jury. */
+  const check = (packId, label, text) => {
+    if (typeof text !== "string" || text.length === 0) return;
+    if (!JURY.test(text)) return;
+    if (ALLOWED.some((allowed) => text.includes(allowed))) return;
+    failures += 1;
+    console.error(`FAIL ${packId} · ${label}\n  ${text}`);
+  };
+
   for (const pack of packs) {
     const rewritten = {
       ...pack,
       beats: pack.beats.map(benchBeat),
     };
-    for (const [label, text] of lines(rewritten)) {
-      if (!JURY.test(text)) continue;
-      if (ALLOWED.some((allowed) => text.includes(allowed))) continue;
-      failures += 1;
-      console.error(`FAIL ${pack.id} · ${label}\n  ${text}`);
+    for (const [label, text] of lines(rewritten)) check(pack.id, label, text);
+
+    // Self-represented courtroom text, rebuilt for a bench trial.
+    for (const stage of STAGES) {
+      const beat = proSeBeat(stage.id, pack, true);
+      check(pack.id, `pro se ${stage.id} scene`, beat.scene);
+      check(pack.id, `pro se ${stage.id} question`, beat.question);
+      for (const choice of beat.choices) {
+        check(pack.id, `pro se ${stage.id} ${choice.id} label`, choice.label);
+        check(pack.id, `pro se ${stage.id} ${choice.id} detail`, choice.detail);
+        check(pack.id, `pro se ${stage.id} ${choice.id} outcome`, choice.outcome);
+        check(pack.id, `pro se ${stage.id} ${choice.id} lesson`, choice.lesson);
+      }
     }
   }
 
   console.log(
     failures === 0
-      ?       `Bench-trial check passed: ${packs.length} packs have no jury wording left.`
+      ? `Bench-trial check passed: ${packs.length} packs, lawyer and self-represented text, have no jury wording left.`
       : `Bench-trial check failed: ${failures} line(s) still mention a jury.`,
   );
 } finally {

@@ -1,3 +1,4 @@
+import { benchText } from "./bench";
 import { ALL_PACKS } from "./scenarios";
 import { CATEGORY_META, type Choice, type ScenarioPack } from "./types";
 
@@ -375,19 +376,22 @@ export function proSeBeat(stage: string, pack: ScenarioPack, bench = false): Pro
       ALL_PACKS.find((known) => known.id === pack.id)?.issue ??
       "whether the evidence against you is reliable",
   };
+  // Fill the case details first, then speak about the judge in a bench trial.
+  const shape = (text: string) => {
+    const filled = fill(text, tokens);
+    return bench ? benchText(filled) : filled;
+  };
+
   return {
     id: `pro-se-${stage}`,
-    scene: fill(beat.scene, tokens).replace(
-      "The jury is seated.",
-      bench ? "The judge takes the bench and no jury is seated." : "The jury is seated.",
-    ),
-    question: fill(beat.question, tokens),
+    scene: shape(beat.scene),
+    question: shape(beat.question),
     choices: beat.choices.map((choice) => ({
       ...choice,
-      label: fill(choice.label, tokens),
-      detail: fill(choice.detail, tokens),
-      outcome: fill(choice.outcome, tokens),
-      lesson: fill(choice.lesson, tokens),
+      label: shape(choice.label),
+      detail: shape(choice.detail),
+      outcome: shape(choice.outcome),
+      lesson: shape(choice.lesson),
     })),
   };
 }
