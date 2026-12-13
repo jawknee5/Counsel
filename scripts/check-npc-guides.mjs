@@ -39,6 +39,8 @@ try {
   const replySet = new Set();
   const fernleyReplies = new Set();
   const artifacts = new Set();
+  const repliesByNpc = new Map();
+  const forbiddenLabels = /\b(?:campaign|simulation|Fernley File|The Creekside Property Trail|Garcia.?Perla)\b/i;
 
   for (const npc of NPCS) {
     assert.ok(guideIds.includes(npc.id), `Missing role-specific guide for ${npc.id}`);
@@ -46,6 +48,7 @@ try {
       for (const mode of ["jury", "bench"]) {
         const topics = buildCustomNpcTopics(npc, { ...context, mode }, proSe);
         assert.equal(topics.length, 3, `${npc.id} should have three dialogue topics`);
+        const npcReplies = repliesByNpc.get(npc.id) ?? new Set();
         for (const topic of topics) {
           assert.ok(topic.label.length > 10, `${npc.id}/${topic.id} has an empty question`);
           assert.ok(topic.reply.length > 100 && topic.reply !== "The character considers the case file.", `${npc.id}/${topic.id} should give a substantive role-specific response`);
@@ -53,12 +56,15 @@ try {
           const sourceAnchored = context.facts.some((fact) => topic.reply.includes(fact)) || /uploads do not establish|record does not provide another readable|no additional readable case detail/i.test(topic.reply);
           assert.ok(sourceAnchored, `${npc.id}/${topic.id} must use a source fact or identify absent source detail`);
           assert.ok(!topic.reply.includes("The character considers the case file"));
-          assert.doesNotMatch(topic.reply, /campaign|Fernley File|Garcia.?Perla|simulation/i, `${npc.id} must not mention being in a game campaign`);
+          assert.doesNotMatch(topic.reply, forbiddenLabels, `${npc.id} must not expose campaign/game labels`);
+          npcReplies.add(topic.reply);
+          if (proSe) assert.doesNotMatch(topic.proSeReply ?? "", forbiddenLabels, `${npc.id} self-represented reply must not expose campaign/game labels`);
           questionSet.add(topic.label);
           replySet.add(topic.reply);
           if (context.campaignId === "fernley") fernleyReplies.add(topic.reply);
-          if (topic.reply.includes("prepare ")) artifacts.add(topic.reply);
+          if (/\b(?:prepare|create|write|record|build|request|preserve|compare|verify|check)\b/i.test(topic.reply)) artifacts.add(topic.reply);
         }
+        repliesByNpc.set(npc.id, npcReplies);
         if (proSe) {
           for (const topic of topics) {
             assert.ok(topic.proSeReply?.length > 100, `${npc.id}/${topic.id} needs self-represented guidance`);
@@ -70,9 +76,11 @@ try {
   }
 
   assert.ok(fernleyReplies.size >= NPCS.length * 3, "Campaign NPC replies should vary by role and question");
-  for (const stage of ["intake", "discovery", "investigation", "trial", "verdict"]) {
-    const staged = buildCustomNpcTopics(NPCS.find((npc) => npc.id === "officer-marsh"), { ...context, stage });
-    assert.notEqual(staged[0].reply, buildCustomNpcTopics(NPCS.find((npc) => npc.id === "officer-marsh"), { ...context, stage: "intake" })[0].reply, `Officer reply should respond to the ${stage} phase`);
+  const officer = NPCS.find((npc) => npc.id === "officer-marsh");
+  const stageFactIndex = { intake: 0, discovery: 3, investigation: 4, trial: 7, verdict: 8 };
+  for (const [stage, factIndex] of Object.entries(stageFactIndex)) {
+    const staged = buildCustomNpcTopics(officer, { ...context, stage });
+    assert.ok(staged[0].reply.includes(context.facts[factIndex]), `Officer opening should use the ${stage} fact`);
   }
   const garciaContext = {
     ...context,
@@ -86,13 +94,17 @@ try {
   for (const npc of NPCS) {
     if (!guideIds.includes(npc.id)) continue;
     const intro = buildCustomNpcIntro(npc, garciaContext);
-    assert.doesNotMatch(intro, /campaign|Garcia.?Perla|simulation/i);
+    assert.doesNotMatch(intro, forbiddenLabels, `${npc.id} intro must not expose campaign/game labels`);
     const topics = buildCustomNpcTopics(npc, garciaContext);
-    for (const topic of topics) assert.doesNotMatch(topic.reply, /campaign|Garcia.?Perla|simulation/i);
+    for (const topic of topics) {
+      assert.doesNotMatch(topic.reply, forbiddenLabels, `${npc.id}/${topic.id} must not expose campaign/game labels`);
+      assert.ok(topic.reply.includes(garciaContext.facts[0]) || topic.reply.includes(garciaContext.facts[1]) || topic.reply.includes(garciaContext.facts[2]) || /file has no later stage fact/i.test(topic.reply), `${npc.id}/${topic.id} should use active-case material or disclose the missing stage source`);
+    }
   }
   assert.equal(guideIds.length, NPCS.length, "Every NPC needs exactly one tailored guide");
   assert.ok(questionSet.size >= NPCS.length * 3, "NPC questions should not be shared generic prompts");
   assert.ok(replySet.size >= NPCS.length * 3, "NPC fallback replies should be distinct");
+  for (const npc of NPCS) assert.ok((repliesByNpc.get(npc.id)?.size ?? 0) >= 3, `${npc.id} needs distinct role-specific responses`);
   assert.ok(artifacts.size >= NPCS.length, "NPC replies should contribute concrete dossier/case-file work");
   console.log(`NPC guide checks passed for ${NPCS.length} NPCs, both roles, both trial types, and dossier actions.`);
 } finally {

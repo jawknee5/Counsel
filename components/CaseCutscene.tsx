@@ -45,7 +45,7 @@ export default function CaseCutscene({
           <button onClick={onPrevious} disabled={index === 0} className="rounded-sm border border-line px-4 py-2 font-mono text-[9px] uppercase tracking-[0.12em] text-parchment-dim enabled:hover:border-brass/60 disabled:opacity-30">Previous</button>
           <div className="flex gap-2">
             <button onClick={onClose} className="rounded-sm border border-line px-4 py-2 text-xs text-muted hover:text-parchment">Close scenes</button>
-            <button onClick={onContinue} disabled={index + 1 >= count} className="rounded-sm bg-brass px-5 py-2 font-mono text-[9px] uppercase tracking-[0.12em] text-ink enabled:hover:bg-[#d8b25a] disabled:opacity-40">Continue</button>
+            <button onClick={onContinue} className="rounded-sm bg-brass px-5 py-2 font-mono text-[9px] uppercase tracking-[0.12em] text-ink hover:bg-[#d8b25a]">{index + 1 >= count ? "Finish" : "Continue"}</button>
           </div>
         </div>
         <p className="mt-4 text-[9px] leading-relaxed text-muted/80">The cinematic staging is fictional atmosphere, not evidence. Base case decisions on the uploaded record, admitted evidence, and current court rules.</p>

@@ -163,7 +163,6 @@ export default function World({
     }
   }
 
-  const caseScenes = availableCaseScenes(run);
   const activeCutscene = cutsceneIndex === null ? null : cutsceneScenes[cutsceneIndex] ?? null;
 
   useEffect(() => {
@@ -176,9 +175,10 @@ export default function World({
   useEffect(() => {
     if (!run.done) return;
     const outro = availableCaseScenes(run);
+    const closingIndex = outro.findIndex((scene) => scene.id === "closing-record");
     setCutsceneScenes(outro);
     setCutsceneReturn("debrief");
-    setCutsceneIndex(outro.findIndex((scene) => scene.id === "closing-record"));
+    setCutsceneIndex(closingIndex >= 0 ? closingIndex : Math.max(0, outro.length - 1));
   }, [run.done, run.pack.id]);
   useEffect(() => {
     handleRef.current?.setPaused(Boolean(activeCutscene));
@@ -566,7 +566,7 @@ export default function World({
         <CaseCutscene
           scene={activeCutscene}
           index={cutsceneIndex ?? 0}
-          count={caseScenes.length}
+          count={cutsceneScenes.length}
           onPrevious={() => setCutsceneIndex((index) => nextSceneIndex(index ?? 0, -1, cutsceneScenes.length))}
           onContinue={() => {
             const next = (cutsceneIndex ?? 0) + 1;

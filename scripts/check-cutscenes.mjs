@@ -32,13 +32,25 @@ try {
   const scenes = availableCaseScenes(run);
   assert.ok(scenes.length >= 1);
   assert.ok(scenes[0].narration.some((line) => line.includes("Receipt places Jordan Ellis")));
-  assert.ok(scenes.flatMap((scene) => scene.narration).some((line) => /not additional evidence|not case evidence/i.test(line)));
+  assert.match(scenes[0].practiceNote, /Atmosphere is not evidence/);
+  assert.ok(scenes.flatMap((scene) => scene.narration).some((line) => /dramatic staging|fictional staging|The town is dramatic staging/i.test(line)));
   assert.equal(nextSceneIndex(0, 1, scenes.length), 0);
   assert.equal(nextSceneIndex(1, -1, scenes.length), 0);
   assert.equal(nextSceneIndex(0, -1, scenes.length), 0);
-  const component = await (await import("node:fs/promises")).readFile("components/CaseCutscene.tsx", "utf8");
+  const fs = await import("node:fs/promises");
+  const component = await fs.readFile("components/CaseCutscene.tsx", "utf8");
   assert.match(component, /onContinue/);
   assert.match(component, /onPrevious/);
+  assert.match(component, /index \+ 1 >= count \? "Finish" : "Continue"/);
+  const worldComponent = await fs.readFile("components/World.tsx", "utf8");
+  const cutscenes = await fs.readFile("lib/game/cutscenes.ts", "utf8");
+  assert.match(worldComponent, /count=\{cutsceneScenes\.length\}/);
+  assert.match(worldComponent, /if \(cutsceneReturn === "debrief"\) onFinish\(\)/);
+  assert.match(worldComponent, /closingIndex >= 0 \? closingIndex : Math\.max\(0, outro\.length - 1\)/);
+  assert.match(worldComponent, /const scenes = availableCaseScenes\(run\)/);
+  assert.match(cutscenes, /campaignId === "fernley"[\s\S]*?campaignId === "garcia-perla"/);
+  assert.match(cutscenes, /This is fictional staging, not new evidence/);
+  assert.match(cutscenes, /No new witness, event, or recording is introduced here/);
   assert.doesNotMatch(component, /setTimeout|setInterval/);
   console.log("Cutscene checks passed: source-grounded scenes, explicit manual navigation, and no timed auto-advance.");
 } finally {
