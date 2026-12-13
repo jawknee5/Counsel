@@ -27,9 +27,6 @@ export default function NpcDialogue({
 }) {
   const [topicId, setTopicId] = useState<string | null>(null);
   const [justFound, setJustFound] = useState<string | null>(null);
-  const [generatedReplies, setGeneratedReplies] = useState<Record<string, string>>({});
-  const [generating, setGenerating] = useState(false);
-  const [modelUnavailable, setModelUnavailable] = useState(false);
   const proSe = Boolean(run.config.proSe);
   const customCase = run.pack.id.startsWith("custom-");
   const campaignCase = Boolean(run.pack.campaignId);
@@ -69,7 +66,6 @@ export default function NpcDialogue({
 
   function ask(itemId: string) {
     setTopicId(itemId);
-    setModelUnavailable(false);
     const id = tailoredCase ? undefined : TOPIC_FINDINGS[`${npc.id}:${itemId}`];
     if (id && !found.includes(id)) {
       setJustFound(id);
@@ -79,42 +75,6 @@ export default function NpcDialogue({
     }
   }
 
-  async function requestModelElaboration() {
-    if (!tailoredCase || !topic || generating || generatedReplies[topic.id]) return;
-    setGenerating(true);
-    setModelUnavailable(false);
-    try {
-      const response = await fetch("/api/dialogue", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          npc: { name: displayName, role: npc.role },
-          topic: topic.label,
-          case: {
-            jurisdiction: run.state.name,
-            campaignId: run.pack.campaignId,
-            stage: run.beats[run.index]?.stage,
-            selfRepresented: proSe,
-            title: run.pack.title,
-            matterType: run.pack.matterType ?? CATEGORY_META[run.pack.category].label,
-            client: run.pack.client.name,
-            facts: run.pack.facts,
-            evidence: run.pack.evidence.map(({ label, detail }) => ({ label, detail })),
-            sourceMaterial: run.pack.sourceMaterial,
-            defenseTheory: run.pack.defenseTheory,
-          },
-        }),
-      });
-      if (!response.ok) throw new Error("Local model unavailable");
-      const data = (await response.json()) as { reply?: string };
-      if (!data.reply?.trim()) throw new Error("Empty local model response");
-      setGeneratedReplies((current) => ({ ...current, [topic.id]: data.reply!.trim() }));
-    } catch {
-      setModelUnavailable(true);
-    } finally {
-      setGenerating(false);
-    }
-  }
 
   return (
     <div className="mx-auto w-full max-w-2xl">
@@ -172,33 +132,13 @@ export default function NpcDialogue({
                 <p className="mt-1.5 text-sm leading-relaxed text-parchment-dim">
                   {fillTokens(
                     tailoredCase
-                      ? generatedReplies[topic.id] ?? topic.reply
+                      ? topic.reply
                       : proSe
                         ? (topic.proSeReply ?? topic.reply)
                         : topic.reply,
                     values,
                   )}
                 </p>
-                {tailoredCase && !generatedReplies[topic.id] && (
-                  <button
-                    onClick={requestModelElaboration}
-                    disabled={generating}
-                    className="mt-3 rounded-sm border border-brass/45 px-3 py-2 font-mono text-[9px] uppercase tracking-[0.12em] text-brass transition hover:border-brass disabled:opacity-50"
-                  >
-                    {generating ? "Model is drafting…" : "Ask local model to elaborate"}
-                  </button>
-                )}
-                {tailoredCase && generatedReplies[topic.id] && (
-                  <div className="mt-3 border-t border-line-soft pt-3">
-                    <div className="rule-label text-[8px] text-brass">Model elaboration · verify against the file</div>
-                    <p className="mt-1.5 text-sm leading-relaxed text-parchment-dim">{generatedReplies[topic.id]}</p>
-                  </div>
-                )}
-                {tailoredCase && modelUnavailable && !generating && (
-                  <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
-                    Local model unavailable or timed out · grounded response remains available
-                  </p>
-                )}
               </div>
               {finding && (
                 <div className="mt-3 rounded-sm border border-brass/35 bg-brass/5 p-3">
