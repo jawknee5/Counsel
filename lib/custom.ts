@@ -13,6 +13,7 @@ export interface ExtractedFile {
   kind: "document" | "image" | "other";
   text: string;
   size: number;
+  error?: string;
   preview?: string;
 }
 
@@ -24,6 +25,7 @@ export interface CustomInput {
   clientName: string;
   notes: string;
   state: StateProfile;
+  campaignId?: string;
 }
 
 const KEYWORDS: Record<ChargeCategory, string[]> = {
@@ -111,29 +113,6 @@ export function detectCategory(text: string): ChargeCategory {
   return best;
 }
 
-const FALLBACK_FACTS: Record<ChargeCategory, string[]> = {
-  dui: [
-    "The traffic stop began before any test was given.",
-    "The chemical test result is the center of the state's case.",
-    "The client says the driving was short and the stop was not explained.",
-  ],
-  theft: [
-    "The value of what was taken drives the grade of the charge.",
-    "The state's proof depends on ownership and intent.",
-    "The client says the items were taken by mistake or with permission.",
-  ],
-  drug: [
-    "The search came before any warrant was produced.",
-    "The state must tie the items to the client, not just to the place.",
-    "The client denies knowing what was in the container.",
-  ],
-  assault: [
-    "The injury and the cause of the injury are separate questions.",
-    "Witnesses gave different accounts of who started the contact.",
-    "The client says the force was used to stop a threat.",
-  ],
-};
-
 function sentences(text: string): string[] {
   return text
     .replace(/\s+/g, " ")
@@ -162,13 +141,21 @@ export function dedupeFiles(files: ExtractedFile[]): ExtractedFile[] {
 }
 
 export function buildCustomPack(input: CustomInput): ScenarioPack {
-  const { category, state, notes } = input;
-  const matterType = input.matterType?.trim() || CATEGORY_META[category].label;
-  const files = dedupeFiles(input.files).slice(0, 12);
-  const documents = files.filter((file) => file.kind === "document" && file.text.trim());
-  const combined = documents.map((file) => file.text).join("\n");
-  const allSentences = Array.from(new Set(sentences(combined)));
-  const clientName = input.clientName.trim() || "the client";
+  const { state, notes } = input;
+  const files = dedupeFiles(input.files).slice(0, 25);
+  const rawCombined = files.map((file) => file.text).filter(Boolean).join("\n");
+  const combined = input.campaignId ? `${input.campaignId.toUpperCase()} CAMPAIGN SOURCE MATERIAL\n${rawCombined}` : rawCombined;
+  const typedMatter = input.matterType?.trim() ? matchMatter(input.matterType) : null;
+  const detectedMatter = typedMatter ?? matchMatter(combined);
+  const allSentences = Array.from(new Set(sentences(rawCombined)));
+  const campaignDefaults = input.campaignId === "fernley"
+    ? { category: "assault" as const, matterType: "Domestic-violence allegation", clientName: "Johnathan Raias Rodriquez", venue: "Nevada misdemeanor case 25CR430 3F" }
+    : input.campaignId === "garcia-perla"
+      ? { category: "drug" as const, matterType: "Campsite search and property-trail case", clientName: "Johnathan Raias Rodriquez", venue: "Santa Clara County case F2600922" }
+      : null;
+  const category = campaignDefaults?.category ?? detectedMatter?.category ?? input.category;
+  const matterType = input.matterType?.trim() || campaignDefaults?.matterType || detectedMatter?.label || CATEGORY_META[category].label;
+  const clientName = input.clientName.trim() || campaignDefaults?.clientName || "the client";
   const statutes = state.statutes[category];
   const status = statutes[0];
 
@@ -176,19 +163,27 @@ export function buildCustomPack(input: CustomInput): ScenarioPack {
     const lower = line.toLowerCase();
     return KEYWORDS[category].some((keyword) => lower.includes(keyword));
   });
-  // Facts come from the uploaded text. Only an empty file falls back to
-  // category prompts, so the file never mixes in a contradictory fact.
-  const extracted = (factPool.length > 0 ? factPool : allSentences).slice(0, 4);
-  const facts = extracted.length > 0 ? extracted : FALLBACK_FACTS[category];
+  // Prefer charge-matched details from any readable upload, including OCR text.
+  // If none exist, keep the facts empty of invented default-case allegations.
+  const extracted = input.campaignId
+    ? allSentences.filter((line) => !/CAMPAIGN SOURCE MATERIAL/i.test(line))
+    : factPool.length > 0 ? factPool : allSentences;
+  const suppliedNotes = notes.trim() ? sentences(notes).slice(0, 4) : [];
+  const facts = extracted.length > 0
+    ? extracted
+    : suppliedNotes.length > 0
+      ? suppliedNotes
+      : ["The uploaded material has no readable case details yet. Review each exhibit and ask the client to fill in the gaps."];
 
-  const evidence: EvidenceItem[] = files.slice(0, 8).map((file, index) => ({
+  const evidence: EvidenceItem[] = files.map((file, index) => ({
     id: `upload-${index}`,
     label: file.name,
-    detail:
-      file.kind === "image"
-        ? "Uploaded photo, filed as an exhibit."
-        : file.text.trim()
-          ? `${file.text.replace(/\s+/g, " ").trim().slice(0, 110)}…`
+    detail: file.text.trim()
+      ? `${file.kind === "image" ? "Text recognized in photo: " : "Extracted text: "}${file.text.replace(/\s+/g, " ").trim().slice(0, 110)}…`
+      : file.error
+        ? `Extraction failed: ${file.error}`
+        : file.kind === "image"
+          ? "Uploaded photo, filed as an exhibit. No readable text was recognized."
           : "Uploaded file. No readable text was found; treated as a documentary exhibit.",
     side: file.kind === "image" ? "defense" : "neutral",
     image: file.preview,
@@ -201,10 +196,15 @@ export function buildCustomPack(input: CustomInput): ScenarioPack {
       : `A ${matterType.toLowerCase()} matter built from your material.`);
 
   return {
-    id: `custom-${state.id}-${category}-${files.length}-${clientName.length}`,
+    id: input.campaignId ? `campaign-${input.campaignId}` : `custom-${state.id}-${category}-${files.length}-${clientName.length}`,
     category,
     matterType,
-    title: `State v. ${lastInitial(clientName) || "Client"}`,
+    campaignId: input.campaignId,
+    title: input.campaignId === "fernley"
+      ? "State of Nevada v. Rodriquez · Fernley BWC & TPO file"
+      : input.campaignId === "garcia-perla"
+        ? "People v. Rodriquez · Campsite property-trail file"
+        : `State v. ${lastInitial(clientName) || "Client"}`,
     tagline: `Custom case · ${files.length} uploaded ${files.length === 1 ? "file" : "files"}`,
     keywords: [matterType, CATEGORY_META[category].short, ...KEYWORDS[category].slice(0, 4)],
     client: {
@@ -219,6 +219,7 @@ export function buildCustomPack(input: CustomInput): ScenarioPack {
     },
     arrestSummary: summary,
     facts,
+    sourceMaterial: combined,
     evidence:
       evidence.length > 0
         ? evidence
@@ -231,11 +232,15 @@ export function buildCustomPack(input: CustomInput): ScenarioPack {
             },
           ],
     prosecutor: state.prosecutor,
-    prosecutionOffer:
-      "No offer is on paper yet. The prosecutor wants to see what you do with the file.",
+    prosecutionOffer: input.campaignId
+      ? "No verified written offer is present in the campaign source bundle. Review and record any actual offer before advising or deciding."
+      : "No offer is on paper yet. The prosecutor wants to see what you do with the file.",
     defenseTheory:
-      notes.trim() ||
-      `The state cannot prove every element of ${status?.title ?? "the charge"} beyond a reasonable doubt with the material in this file.`,
+      notes.trim() || (input.campaignId === "fernley"
+        ? "The defense disputes whether the State can prove the charged elements. Test the redacted incident record, the documented request for body-worn camera footage, the complainant's attributed written communications, and the defense exhibits; distinguish allegations, advocacy claims, and independently verified facts."
+        : input.campaignId === "garcia-perla"
+          ? "The defense disputes whether the State can prove knowing possession or a lawful search. Compare the initial trespass warning with the later waterway recovery, test the consent and detention sequence, and audit every item in the property trail against the reports and declaration. Treat disputed accounts as disputed."
+          : `The state must prove every element of ${status?.title ?? "the charge"} beyond a reasonable doubt with admissible evidence in this file.`),
     exposure: status?.penalty ?? "Exposure depends on the final charge and the record.",
     beats: buildCustomBeats({
       client: clientName,
@@ -243,6 +248,8 @@ export function buildCustomPack(input: CustomInput): ScenarioPack {
       category,
       facts,
       evidenceCount: evidence.length,
+      evidenceNames: evidence.map((item) => item.label),
+      campaignId: input.campaignId,
       state,
     }),
   };

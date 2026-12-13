@@ -7,7 +7,16 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "check:bench": "node scripts/check-bench-jury.mjs"
+    "check:bench": "node scripts/check-bench-jury.mjs",
+    "check:dialogue": "node app/api/dialogue/route.test.mjs",
+    "check:custom-case": "node scripts/check-custom-case.mjs",
+    "check:extract": "node app/api/extract/route.test.mjs",
+    "check:npc-guides": "node scripts/check-npc-guides.mjs",
+    "check:redesign": "node scripts/check-redesign.mjs",
+    "check:atmosphere": "node scripts/check-atmosphere.mjs",
+    "check:cutscenes": "node scripts/check-cutscenes.mjs",
+    "check:branches": "node scripts/check-investigation-branches.mjs",
+    "check:campaigns": "node scripts/check-campaigns.mjs"
   },
   "dependencies": {
     "@types/three": "^0.187.0",
@@ -15,6 +24,7 @@
     "next": "16.5.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "tesseract.js": "^7.0.0",
     "three": "^0.187.0",
     "unpdf": "^3.0.0"
   },

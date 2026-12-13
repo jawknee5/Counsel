@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+*.log
+._*
+**/._*
+components/._Intake.tsx
+.DS_Store
+out
+build
+.wrangler
+.open-next
+freebuff-sites-build

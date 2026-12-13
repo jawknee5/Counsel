@@ -1,7 +1,6 @@
 import * as THREE from "three";
 
-// Every surface is a small canvas texture with nearest-neighbour filtering.
-// The result is the chunky, low-detail look of a PlayStation 2-era game.
+// Procedural, weathered surfaces for the town's suspenseful dusk palette.
 
 let seed = 917;
 function rand(): number {
@@ -20,8 +19,8 @@ function canvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
 
 function finish(el: HTMLCanvasElement): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(el);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -216,8 +215,8 @@ export function surface(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   return tex;
 }
 

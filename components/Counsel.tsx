@@ -5,6 +5,7 @@ import type { Choice, RunConfig } from "@/lib/types";
 import { applyChoice, advance, caseNumber, createRun, type Run } from "@/lib/engine";
 import { EMPTY_DOSSIER, type Dossier } from "@/lib/dossier";
 import { buildCustomPack, type CustomInput } from "@/lib/custom";
+import { buildCampaignPack, CAMPAIGNS, getCampaign, type CampaignId } from "@/lib/campaigns";
 import { ALL_PACKS } from "@/lib/scenarios";
 import { proSeBeat } from "@/lib/proSeCourt";
 import { findingFlag } from "@/lib/game/findings";
@@ -165,8 +166,43 @@ export default function Counsel() {
     restoreSnapshot(activeProfile.snapshot);
   }
 
+  function startCampaign(campaignId: CampaignId) {
+    const campaign = getCampaign(campaignId);
+    const custom: CustomInput = {
+      files: [],
+      category: campaign.category,
+      campaignId,
+      matterType: campaign.matterType,
+      clientName: campaign.clientName,
+      notes: campaign.notes,
+      state: STATES.find((item) => item.id === campaign.stateId) ?? STATES[0],
+    };
+    const pack = buildCampaignPack(campaignId);
+    const config: RunConfig = {
+      studentName: "",
+      stateId: campaign.stateId,
+      mode: "specific",
+      requestedCharge: campaign.title,
+      category: campaign.category,
+      packId: pack.id,
+      proSe: false,
+      court: "general",
+      trial: "jury",
+    };
+    setCustomSource(custom);
+    setRun(createRun(config, "specific", pack));
+    setChosen(null);
+    setResearched([]);
+    setDossier({ ...EMPTY_DOSSIER });
+    setPhase("world");
+  }
+
   function begin(config: RunConfig, custom?: CustomInput) {
-    const customPack = custom ? buildCustomPack(custom) : undefined;
+    const customPack = custom?.campaignId
+      ? buildCampaignPack(custom.campaignId as "fernley" | "garcia-perla")
+      : custom
+        ? buildCustomPack(custom)
+        : undefined;
     setCustomSource(custom ?? null);
     setRun(
       createRun(
@@ -192,7 +228,6 @@ export default function Counsel() {
     const advanced = advance(run);
     setRun(advanced);
     setChosen(null);
-    if (advanced.done) setPhase("debrief");
   }
 
   function toggleSelfHelp(id: string) {
@@ -284,6 +319,7 @@ export default function Counsel() {
         onDossier={setDossier}
         onFinding={recordFinding}
         onLeaveWorld={() => setPhase("landing")}
+        onFinish={() => setPhase("debrief")}
         selfHelp={activeProfile?.selfHelp ?? []}
         onSelfHelpToggle={toggleSelfHelp}
       />
@@ -313,6 +349,7 @@ export default function Counsel() {
     <>
       <Landing
         onStart={() => setPhase("intake")}
+        onStartCampaign={startCampaign}
         onResume={resume}
         resume={resumeInfo}
         profileName={activeProfile?.name ?? "Profile"}
@@ -342,6 +379,7 @@ export default function Counsel() {
 
 function Landing({
   onStart,
+  onStartCampaign,
   onResume,
   onManageProfiles,
   onSelfHelp,
@@ -349,6 +387,7 @@ function Landing({
   resume,
 }: {
   onStart: () => void;
+  onStartCampaign: (campaignId: CampaignId) => void;
   onResume: () => void;
   onManageProfiles: () => void;
   onSelfHelp: () => void;
@@ -425,6 +464,28 @@ function Landing({
                 <span className="transition-transform group-hover:translate-x-0.5">→</span>
               </button>
             )}
+          </div>
+
+          <div className="mt-6 max-w-xl rounded-md border border-line-soft bg-panel/70 p-4">
+            <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">
+              Source-based campaigns
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Start either case directly, or use Begin intake to configure a different simulation.
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {CAMPAIGNS.map((campaign) => (
+                <button
+                  key={campaign.id}
+                  onClick={() => onStartCampaign(campaign.id)}
+                  className="rounded-sm border border-brass/35 bg-ink-2/70 px-3 py-2.5 text-left transition hover:border-brass hover:bg-brass/[0.08]"
+                >
+                  <span className="block font-serif text-sm text-parchment">{campaign.title}</span>
+                  <span className="mt-1 block text-[10px] leading-relaxed text-muted">{campaign.subtitle}</span>
+                  <span className="mt-2 block font-mono text-[8px] uppercase tracking-[0.12em] text-brass">Play campaign →</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {resume && (

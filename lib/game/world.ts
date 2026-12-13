@@ -10,6 +10,7 @@ import {
   type LocationId,
 } from "./buildings";
 import { NPCS, type NpcDef } from "./npcs";
+import { createAmbientSound, type AmbientSound, suspenseCue, type StoryMilestone } from "./atmosphere";
 
 export type ViewMode = "third" | "first";
 
@@ -20,6 +21,10 @@ export interface WorldEvents {
   onNpc: (npcId: string) => void;
   onLock: (locked: boolean) => void;
   onView: (view: ViewMode) => void;
+  onStoryCue?: (milestone: StoryMilestone, text: string) => void;
+  isNpcSpeaking?: (npcId: string) => boolean;
+  isLocationUnlocked: (location: LocationId) => boolean;
+  lockedLocationReason: (location: LocationId) => string | null;
 }
 
 export interface WorldHandle {
@@ -29,6 +34,9 @@ export interface WorldHandle {
   toggleView: () => void;
   getView: () => ViewMode;
   lock: () => void;
+  playStoryCue: (milestone: StoryMilestone) => void;
+  playClueCue: () => void;
+  setSoundEnabled: (enabled: boolean) => void;
 }
 
 const PLAYER_RADIUS = 0.45;
@@ -55,26 +63,53 @@ const INTERIOR_IDS: InteriorId[] = [
 ];
 
 export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): WorldHandle {
+  const audio: AmbientSound | null = createAmbientSound();
+  let lastCue: StoryMilestone | null = null;
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: false,
+    antialias: true,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(0.55);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.52;
 
   const scene = new THREE.Scene();
-  const sky = new THREE.Color(0x9db1b8);
+  const sky = new THREE.Color(0x273240);
   scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 30, 135);
+  scene.fog = new THREE.FogExp2(0x3d4a57, 0.004);
 
   const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 300);
   camera.rotation.order = "YXZ";
 
-  scene.add(new THREE.HemisphereLight(0xe3ecee, 0x4f5a48, 1.2));
-  const sun = new THREE.DirectionalLight(0xffe8c2, 0.75);
-  sun.position.set(40, 60, 25);
+  scene.add(new THREE.HemisphereLight(0xb8c7dc, 0x4a5059, 1.28));
+  const sun = new THREE.DirectionalLight(0xe8c9a2, 1.02);
+  sun.position.set(-28, 18, -35);
   scene.add(sun);
+
+  const starPositions: number[] = [];
+  let starSeed = 47291;
+  const starRandom = () => {
+    starSeed = (starSeed * 1664525 + 1013904223) % 4294967296;
+    return starSeed / 4294967296;
+  };
+  for (let i = 0; i < 150; i += 1) {
+    const theta = starRandom() * Math.PI * 2;
+    const y = 30 + starRandom() * 95;
+    const radius = 145 + starRandom() * 20;
+    starPositions.push(Math.cos(theta) * radius, y, Math.sin(theta) * radius);
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPositions, 3));
+  const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xd7d9df, size: 0.65, transparent: true, opacity: 0.7, sizeAttenuation: false }));
+  scene.add(stars);
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe4d9c2 }));
+  moon.position.set(-62, 47, -112);
+  scene.add(moon);
+  const moonGlow = new THREE.PointLight(0x9eabc2, 18, 85, 2);
+  moonGlow.position.copy(moon.position);
+  scene.add(moonGlow);
 
   const built: BuiltWorld = buildWorld(scene);
   scene.add(built.character.group);
@@ -173,11 +208,7 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
   const keys = new Set<string>();
   const clock = new THREE.Clock();
 
-  const interactableCache = new Map<LocationId, Interactable[]>();
-
   function currentInteractables(): Interactable[] {
-    const cached = interactableCache.get(location);
-    if (cached) return cached;
     const people = npcInteractables.filter((item) => item.location === location);
     const list =
       location === "town"
@@ -185,8 +216,12 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
         : [built.interiors[location].station, built.interiors[location].exit, ...people].filter(
             (item): item is Interactable => Boolean(item),
           );
-    interactableCache.set(location, list);
-    return list;
+    const unlocked = list.map((item) => {
+      if (item.kind !== "enter" || events.isLocationUnlocked(item.location)) return item;
+      const reason = events.lockedLocationReason(item.location);
+      return reason ? { ...item, label: `${item.label} · ${reason}` } : item;
+    });
+    return unlocked;
   }
 
   function boundsFor(loc: LocationId) {
@@ -209,6 +244,11 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
           return true;
         }
       }
+      for (const npc of npcs) {
+        if (npc.def.location !== location) continue;
+        const radius = 0.48;
+        if (Math.hypot(x - npc.def.x, z - npc.def.z) < PLAYER_RADIUS + radius) return true;
+      }
       return false;
     }
     for (const c of built.colliders) {
@@ -220,6 +260,11 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
       ) {
         return true;
       }
+    }
+    for (const npc of npcs) {
+      if (npc.def.location !== "town") continue;
+      const radius = 0.48;
+      if (Math.hypot(x - npc.def.x, z - npc.def.z) < PLAYER_RADIUS + radius) return true;
     }
     return false;
   }
@@ -269,11 +314,21 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
   }
 
   function applyLocation(loc: LocationId) {
+    const previousLocation = location;
     location = loc;
     camera.fov = loc === "town" ? 64 : 74;
+    const mood = loc === "police" ? 0x354652 : loc === "motel" ? 0x4b3f4b : loc === "court" ? 0x3f404e : 0x40505f;
+    scene.fog = new THREE.FogExp2(mood, loc === "town" ? 0.003 : 0.006);
     camera.updateProjectionMatrix();
     syncRoomLights();
     events.onLocation(loc);
+    audio?.setLocation(loc);
+    if (previousLocation !== loc && audio?.isEnabled() && (loc === "police" || loc === "motel")) {
+      const cueId = loc === "police" ? "police-arrival" : "motel-arrival";
+      const cue = suspenseCue(cueId);
+      audio.playCue(cueId);
+      events.onStoryCue?.(cueId, cue.text);
+    }
     events.onPrompt(null);
     promptLabel = null;
     active = null;
@@ -303,6 +358,10 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
     if (paused) return;
     if (!active) return;
     if (active.kind === "enter") {
+      if (!events.isLocationUnlocked(active.location)) {
+        events.onPrompt(events.lockedLocationReason(active.location) ?? "This lead is not open yet");
+        return;
+      }
       travel(active.location);
       return;
     }
@@ -439,6 +498,17 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
         }
       }
       npc.rig.group.position.y = npc.baseY + Math.sin(t * 1.3 + npc.def.x) * 0.012;
+      const speaking = events.isNpcSpeaking?.(npc.def.id) ?? false;
+      const attentive = distance < 7 || speaking;
+      const blink = Math.sin(t * (speaking ? 4.2 : 1.1) + npc.def.x * 2.1) > 0.992;
+      const eyeScale = blink ? 0.12 : attentive ? 1 : 0.82;
+      for (const eye of npc.rig.eyes) eye.scale.y += (eyeScale - eye.scale.y) * Math.min(1, dt * 18);
+      npc.rig.mouth.scale.y += ((speaking ? 1.55 : 1) - npc.rig.mouth.scale.y) * Math.min(1, dt * 12);
+      npc.rig.mouth.scale.x += ((attentive ? 1.18 : 0.9) - npc.rig.mouth.scale.x) * Math.min(1, dt * 5);
+      npc.rig.brows.forEach((brow, index) => {
+        const target = speaking ? (index === 0 ? -0.12 : 0.12) : attentive ? 0 : (index === 0 ? -0.05 : 0.05);
+        brow.rotation.z += (target - brow.rotation.z) * Math.min(1, dt * 6);
+      });
     }
     for (const marker of markers) {
       marker.mesh.position.y = marker.baseY + Math.sin(t * 2 + marker.phase) * 0.12;
@@ -487,10 +557,12 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
       lock();
     }
     if (code === "Space") {
+      audio?.start();
       interact();
       return;
     }
     if (code === "KeyV") {
+      audio?.start();
       toggleView();
       return;
     }
@@ -554,6 +626,7 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("resize", onResize);
       observer?.disconnect();
+      audio?.dispose();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
@@ -586,5 +659,22 @@ export function createWorld(canvas: HTMLCanvasElement, events: WorldEvents): Wor
     toggleView,
     getView: () => view,
     lock,
+    playStoryCue(milestone) {
+      if (lastCue === milestone) return;
+      lastCue = milestone;
+      const cue = suspenseCue(milestone);
+      audio?.playCue(milestone);
+      events.onStoryCue?.(milestone, cue.text);
+    },
+    playClueCue() {
+      if (!audio?.isEnabled()) return;
+      const cue = suspenseCue("clue");
+      audio.playCue("clue");
+      events.onStoryCue?.("clue", cue.text);
+    },
+    setSoundEnabled(enabled) {
+      audio?.setEnabled(enabled);
+      if (enabled) audio?.start();
+    },
   };
 }

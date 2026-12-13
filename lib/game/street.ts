@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { adTexture, sealTexture, signTexture, surface } from "./textures";
+import { buildFacade } from "./architecture";
 import type { Collider } from "./buildings";
 
 // Storefronts and street furniture around the square.
@@ -158,9 +159,7 @@ export function buildStreet(scene: THREE.Scene): Collider[] {
   const diner = new THREE.Group();
   diner.position.set(-24, 0, 40);
   group.add(diner);
-  addBox(diner, 18, 5, 10, textured("siding", 6, 2, 0xd6cbb0), 0, 2.5, 0);
-  addBox(diner, 19.2, 0.5, 11.2, textured("shingle", 4, 3), 0, 5.25, 0);
-  addBox(diner, 18.2, 0.5, 10.2, lambert(0x7d3a30), 0, 4.95, 0);
+  diner.add(buildFacade({ width: 18, depth: 10, height: 5, wall: 0x86775f, roof: 0x49383b, trim: 0xd3c19e, style: "diner", doorOffsetX: 0 }));
   addBox(diner, 16.4, 0.18, 2.4, lambert(0x8a3a30), 0, 3.55, -5.9).rotation.x = -0.22;
   const dinerGlass = new THREE.MeshBasicMaterial({ color: 0x2b3f45 });
   addBox(diner, 5.6, 2.4, 0.2, dinerGlass, -4.6, 2.5, -5.05);
@@ -168,14 +167,13 @@ export function buildStreet(scene: THREE.Scene): Collider[] {
   addBox(diner, 2.4, 3.3, 0.25, lambert(0x3a2a20), 0, 1.65, -5.05);
   addBox(diner, 0.14, 1.0, 0.14, lambert(0xc8a24a), 0.9, 1.9, -5.2);
   sign(diner, "Copper Kettle", "Diner · all day breakfast", 13, 1.8, 0, 4.35, -5.2, Math.PI);
-  colliders.push({ minX: -33.2, maxX: -14.8, minZ: 34.8, maxZ: 45.4 });
+  colliders.push({ minX: -34.2, maxX: -13.8, minZ: 34.0, maxZ: 46.0 });
 
   /* Market ----------------------------------------------------------- */
   const market = new THREE.Group();
   market.position.set(24, 0, 40);
   group.add(market);
-  addBox(market, 16, 4.6, 10, textured("brick", 6, 2), 0, 2.3, 0);
-  addBox(market, 17, 0.45, 11, textured("concrete", 4, 2), 0, 4.75, 0);
+  market.add(buildFacade({ width: 16, depth: 10, height: 4.6, wall: 0x665c50, roof: 0x354448, trim: 0xc4b79d, style: "market", doorOffsetX: 0 }));
   addBox(market, 15, 2.2, 0.2, dinerGlass, 0, 2.2, -5.05);
   addBox(market, 2.2, 3.0, 0.25, lambert(0x2a3530), 0, 1.5, -5.05);
   sign(market, "Rite Stop", "Open 24 hours", 11, 1.6, 0, 3.9, -5.2, Math.PI);
@@ -187,14 +185,13 @@ export function buildStreet(scene: THREE.Scene): Collider[] {
     board.rotation.y = Math.PI;
     market.add(board);
   }
-  colliders.push({ minX: 15.8, maxX: 32.2, minZ: 34.8, maxZ: 45.4 });
+  colliders.push({ minX: 14.8, maxX: 33.2, minZ: 34.0, maxZ: 46.0 });
 
   /* Police station --------------------------------------------------- */
   const police = new THREE.Group();
   police.position.set(-48, 0, -24);
   group.add(police);
-  addBox(police, 14, 6, 12, textured("stone", 4, 3), 0, 3, 0);
-  addBox(police, 15, 0.5, 13, textured("shingle", 4, 3), 0, 6.25, 0);
+  police.add(buildFacade({ width: 14, depth: 12, height: 6, wall: 0x555e61, roof: 0x303a43, trim: 0x9d988e, style: "police", doorOffsetX: 0 }));
   const policeGlass = new THREE.MeshBasicMaterial({ color: 0x25333a });
   addBox(police, 0.2, 1.8, 3.2, policeGlass, 7.05, 3.6, -2.4);
   addBox(police, 0.2, 1.8, 3.2, policeGlass, 7.05, 3.6, 2.4);
@@ -207,21 +204,20 @@ export function buildStreet(scene: THREE.Scene): Collider[] {
   addBox(police, 0.3, 3.6, 2.6, lambert(0x2a3a44), 7.05, 1.8, 0);
   addBox(police, 0.5, 0.4, 4, lambert(0x3b4f6b), 6.8, 6.7, 0);
   sign(police, "Police", "County patrol · district 4", 7, 1.2, 7.25, 5.3, 0, Math.PI / 2);
-  colliders.push({ minX: -55.4, maxX: -40.6, minZ: -30.4, maxZ: -17.6 });
+  colliders.push({ minX: -56.0, maxX: -40.0, minZ: -31.0, maxZ: -17.0 });
 
   /* Motel ------------------------------------------------------------ */
   const motel = new THREE.Group();
   motel.position.set(48, 0, -24);
   group.add(motel);
-  addBox(motel, 16, 4.8, 12, textured("siding", 6, 2, 0xb9a98e), 0, 2.4, 0);
-  addBox(motel, 16.8, 0.4, 13, textured("shingle", 4, 3), 0, 4.9, 0);
+  motel.add(buildFacade({ width: 16, depth: 12, height: 4.8, wall: 0x706b66, roof: 0x332f3b, trim: 0xb19c83, style: "motel", doorOffsetX: -5.5 }));
   for (let i = 0; i < 4; i++) {
     const dz = -4.2 + i * 2.8;
     addBox(motel, 0.25, 3.0, 1.6, lambert(0x4a3526), -8.05, 1.5, dz);
     addBox(motel, 0.2, 1.4, 1.4, motelGlass(dinerGlass), -8.05, 3.4, dz);
   }
   sign(motel, "Sunset Motel", "Vacancy · color tv", 9, 1.5, -8.25, 4.0, 0, -Math.PI / 2);
-  colliders.push({ minX: 39.6, maxX: 56.4, minZ: -30.4, maxZ: -17.6 });
+  colliders.push({ minX: 39.0, maxX: 57.0, minZ: -31.0, maxZ: -17.0 });
 
   /* Billboard -------------------------------------------------------- */
   const billboard = new THREE.Group();
@@ -250,6 +246,7 @@ export function buildStreet(scene: THREE.Scene): Collider[] {
   addBox(hydrant, 0.3, 0.14, 0.14, lambert(0xc8a24a), 0, 0.85, 0);
   hydrant.position.set(8, 0, 11);
   group.add(hydrant);
+  colliders.push({ minX: 7.45, maxX: 8.55, minZ: 10.45, maxZ: 11.55 });
 
   // Mailbox and newspaper boxes
   const mailbox = new THREE.Group();
@@ -267,7 +264,9 @@ export function buildStreet(scene: THREE.Scene): Collider[] {
     addBox(newsBox, 0.5, 0.4, 0.06, lambert(0x2a3036), i * 0.8, 0.95, -0.37);
   }
   newsBox.position.set(11, 0, 4.6);
+  newsBox.position.set(11, 0, 4.6);
   group.add(newsBox);
+  colliders.push({ minX: 10.5, maxX: 13.2, minZ: 4.0, maxZ: 5.2 });
 
   // Trash cans
   for (const [bx, bz] of [
@@ -282,6 +281,7 @@ export function buildStreet(scene: THREE.Scene): Collider[] {
     bin.position.set(bx, 0.55, bz);
     bin.add(shadow(0.5));
     group.add(bin);
+    colliders.push({ minX: bx - 0.48, maxX: bx + 0.48, minZ: bz - 0.48, maxZ: bz + 0.48 });
   }
 
   // Phone booth

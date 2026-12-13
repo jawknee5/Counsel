@@ -8,6 +8,9 @@ import { createWorld, type ViewMode, type WorldHandle } from "@/lib/game/world";
 import type { LocationId } from "@/lib/game/buildings";
 import { LOCATION_LABEL } from "@/lib/game/buildings";
 import { NPCS } from "@/lib/game/npcs";
+import { caseThreadText, investigationBranches, isStoryLocationUnlocked, type InvestigationBranch } from "@/lib/game/story";
+import { milestoneFromProgress, type StoryMilestone } from "@/lib/game/atmosphere";
+import { availableCaseScenes, nextSceneIndex } from "@/lib/game/cutscenes";
 import { findingsFromFlags } from "@/lib/game/findings";
 import { caseNumber, type Run } from "@/lib/engine";
 import CaseRoom from "./CaseRoom";
@@ -15,6 +18,7 @@ import LibraryPanel from "./stations/LibraryPanel";
 import HomePanel from "./stations/HomePanel";
 import NpcDialogue from "./stations/NpcDialogue";
 import SelfHelp from "./SelfHelp";
+import CaseCutscene from "./CaseCutscene";
 import { Wordmark } from "./ui";
 
 export default function World({
@@ -28,6 +32,7 @@ export default function World({
   onDossier,
   onFinding,
   onLeaveWorld,
+  onFinish,
   selfHelp,
   onSelfHelpToggle,
 }: {
@@ -41,6 +46,7 @@ export default function World({
   onDossier: (next: Dossier) => void;
   onFinding: (id: string) => void;
   onLeaveWorld: () => void;
+  onFinish: () => void;
   selfHelp: string[];
   onSelfHelpToggle: (id: string) => void;
 }) {
@@ -55,6 +61,13 @@ export default function World({
   const [error, setError] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [objectivesOpen, setObjectivesOpen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [storyCueText, setStoryCueText] = useState<string | null>(null);
+  const [cutsceneIndex, setCutsceneIndex] = useState<number | null>(null);
+  const [cutsceneScenes, setCutsceneScenes] = useState<ReturnType<typeof availableCaseScenes>>([]);
+  const [cutsceneReturn, setCutsceneReturn] = useState<"world" | "debrief">("world");
+  const [seenClueIds, setSeenClueIds] = useState<string[]>([]);
+  const [selectedBranch, setSelectedBranch] = useState<InvestigationBranch | null>(null);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -95,6 +108,22 @@ export default function World({
         },
         onLock: (isLocked) => setLocked(isLocked),
         onView: (next) => setView(next),
+        isNpcSpeaking: (id) => npcId === id,
+        onStoryCue: (_milestone, text) => {
+          setStoryCueText(text);
+          window.setTimeout(() => setStoryCueText(null), 5200);
+        },
+        isLocationUnlocked: (loc) => isStoryLocationUnlocked(loc, {
+          discoveryReached: run.log.some((entry) => entry.stage === "discovery"),
+          investigationReached: run.log.some((entry) => entry.stage === "investigation"),
+          discoveries: findingsFromFlags(run.flags).length,
+          hasSourceMaterial: Boolean(run.pack.sourceMaterial?.trim()),
+        }),
+        lockedLocationReason: (loc) => loc === "police"
+          ? "Locked · review discovery first"
+          : loc === "motel"
+            ? "Locked · follow an investigation lead"
+            : null,
       });
       handleRef.current = world;
       canvas.focus();
@@ -119,6 +148,49 @@ export default function World({
     handleRef.current?.setPaused(false);
   }
 
+  function onFindingWithCue(id: string) {
+    const alreadyFound = run.flags.some((flag) => flag === `finding:${id}`);
+    onFinding(id);
+    if (!alreadyFound) {
+      handleRef.current?.playClueCue();
+      setSeenClueIds((current) => current.includes(id) ? current : [...current, id]);
+      const next = findingsFromFlags([...run.flags, `finding:${id}`]).length;
+      const scenes = availableCaseScenes(run);
+      setCutsceneScenes(scenes);
+      setCutsceneReturn("world");
+      setCutsceneIndex(Math.min(scenes.length - 1, Math.max(0, next - 1)));
+      setObjectivesOpen(true);
+    }
+  }
+
+  const caseScenes = availableCaseScenes(run);
+  const activeCutscene = cutsceneIndex === null ? null : cutsceneScenes[cutsceneIndex] ?? null;
+
+  useEffect(() => {
+    if (run.index !== 0 || run.log.length !== 0) return;
+    setCutsceneScenes(availableCaseScenes(run));
+    setCutsceneReturn("world");
+    setCutsceneIndex(0);
+  }, [run.pack.id]);
+
+  useEffect(() => {
+    if (!run.done) return;
+    const outro = availableCaseScenes(run);
+    setCutsceneScenes(outro);
+    setCutsceneReturn("debrief");
+    setCutsceneIndex(outro.findIndex((scene) => scene.id === "closing-record"));
+  }, [run.done, run.pack.id]);
+  useEffect(() => {
+    handleRef.current?.setPaused(Boolean(activeCutscene));
+  }, [activeCutscene]);
+
+  function toggleSound() {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    handleRef.current?.setSoundEnabled(next);
+    if (next) handleRef.current?.playStoryCue(currentMilestone);
+  }
+
   function openGuide() {
     setGuideOpen(true);
     handleRef.current?.setPaused(true);
@@ -132,6 +204,16 @@ export default function World({
   const npc = npcId ? NPCS.find((item) => item.id === npcId) ?? null : null;
 
   function quickTravel(loc: LocationId) {
+    const unlocked = isStoryLocationUnlocked(loc, {
+      discoveryReached: run.log.some((entry) => entry.stage === "discovery"),
+      investigationReached: run.log.some((entry) => entry.stage === "investigation"),
+      discoveries: findingsFromFlags(run.flags).length,
+      hasSourceMaterial: Boolean(run.pack.sourceMaterial?.trim()),
+    });
+    if (!unlocked) {
+      setPrompt(loc === "police" ? "The station lead opens after discovery" : "The motel lead opens after investigation");
+      return;
+    }
     handleRef.current?.travel(loc);
     if (loc === "town") {
       setStation(null);
@@ -140,6 +222,11 @@ export default function World({
   }
 
   const proSe = Boolean(run.config.proSe);
+  const currentMilestone: StoryMilestone = milestoneFromProgress(run.log.map((entry) => entry.stage), run.done);
+  const priorMilestones = Array.from(new Set(run.log.map((entry) => entry.stage)));
+  useEffect(() => {
+    handleRef.current?.playStoryCue(currentMilestone);
+  }, [currentMilestone]);
   const objectives = [
     {
       id: "library",
@@ -195,6 +282,17 @@ export default function World({
     },
   ].map((item) => ({ ...item, done: item.subs.every((sub) => sub.done) }));
   const completed = objectives.filter((item) => item.done).length;
+  const storyState = {
+    discoveryReached: run.log.some((entry) => entry.stage === "discovery"),
+    investigationReached: run.log.some((entry) => entry.stage === "investigation"),
+    discoveries: findingsFromFlags(run.flags).length,
+    hasSourceMaterial: Boolean(run.pack.sourceMaterial?.trim()),
+  };
+  const unlockedLocations = ["Town square", "Law library", "Home", "Courthouse"]
+    .concat(isStoryLocationUnlocked("police", storyState) ? ["Police station"] : ["Police station (locked: review discovery)"])
+    .concat(isStoryLocationUnlocked("motel", storyState) ? ["Sunset Motel"] : ["Sunset Motel (locked: investigate a lead)"]);
+  const caseThread = caseThreadText(storyState);
+  const branches = investigationBranches({ ...storyState, discoveryIds: findingsFromFlags(run.flags).map((item) => item.id) });
 
   return (
     <div className="fixed inset-0 z-10 overflow-hidden bg-ink">
@@ -203,22 +301,15 @@ export default function World({
         tabIndex={0}
         onClick={(event) => event.currentTarget.focus()}
         className="absolute inset-0 h-full w-full focus:outline-none"
-        style={{ imageRendering: "pixelated", touchAction: "none" }}
+        style={{ imageRendering: "auto", touchAction: "none" }}
       />
 
-      {/* PS2-era screen treatment */}
-      <div
-        className="pointer-events-none absolute inset-0 z-10 opacity-[0.07]"
-        style={{
-          backgroundImage:
-            "repeating-linear-gradient(0deg, #000 0px, #000 1px, transparent 1px, transparent 3px)",
-        }}
-      />
+      {/* Gentle dusk vignette preserves the atmosphere without obscuring the scene. */}
       <div
         className="pointer-events-none absolute inset-0 z-10"
         style={{
           background:
-            "radial-gradient(circle at 50% 45%, transparent 45%, rgba(0,0,0,0.55) 100%)",
+            "radial-gradient(circle at 50% 45%, transparent 68%, rgba(0,0,0,0.18) 100%)",
         }}
       />
 
@@ -304,6 +395,19 @@ export default function World({
                   </div>
                 ))}
               </div>
+              <div className="mt-3 border-t border-brass/25 pt-3">
+                <div className="font-mono text-[8px] uppercase tracking-[0.15em] text-brass">Case thread</div>
+                <p className="mt-1 text-[10px] leading-relaxed text-parchment-dim">{caseThread}</p>
+                <div className="mt-2 font-mono text-[8px] uppercase tracking-[0.12em] text-muted">Open locations: {unlockedLocations.join(" · ")}</div>
+                {branches.length > 0 && (
+                  <div className="mt-3 space-y-1.5 border-t border-line-soft pt-2">
+                    <div className="font-mono text-[8px] uppercase tracking-[0.14em] text-oxblood">Investigation leads</div>
+                    {branches.map((branch) => (
+                      <button key={branch.id} onClick={() => setSelectedBranch(branch.id)} className="block w-full text-left text-[9px] text-parchment-dim hover:text-brass">› {branch.title}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <div className="mt-2 font-mono text-[8px] uppercase tracking-[0.12em] text-muted">
                 {completed}/3 objectives · press O to hide
               </div>
@@ -336,6 +440,13 @@ export default function World({
                 Guide
               </button>
               <button
+                onClick={toggleSound}
+                className={`rounded-sm border border-line-soft bg-ink/80 px-2.5 py-1.5 font-mono text-[8px] uppercase tracking-[0.12em] backdrop-blur transition ${soundEnabled ? "text-brass" : "text-muted hover:text-parchment"}`}
+                aria-label={soundEnabled ? "Mute ambient sound" : "Enable ambient sound"}
+              >
+                Sound · {soundEnabled ? "On" : "Off"}
+              </button>
+              <button
                 onClick={() => handleRef.current?.toggleView()}
                 className="rounded-sm border border-line-soft bg-ink/80 px-2.5 py-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-muted backdrop-blur transition hover:text-parchment"
               >
@@ -357,6 +468,11 @@ export default function World({
             Arrows move · WASD look · Shift run · Space interact · V view · O objectives
           </div>
           <div className="flex flex-1 flex-col items-center gap-2">
+            {storyCueText && (
+              <div className="fade-rise rounded-sm border border-oxblood/45 bg-ink/90 px-4 py-2 font-serif text-sm text-parchment-dim shadow-lg" role="status">
+                {storyCueText}
+              </div>
+            )}
             {prompt && !station && !npc && (
               <div className="rounded-sm border border-brass/40 bg-ink/85 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-parchment backdrop-blur">
                 <span className="mr-2 rounded-[2px] border border-brass/60 px-1 text-brass">
@@ -437,14 +553,45 @@ export default function World({
         </div>
       )}
 
-      {npc && !station && (
+      {selectedBranch && (
+        <div className="absolute inset-0 z-[55] flex items-center justify-center bg-ink/90 p-5 backdrop-blur-sm">
+          <div className="w-full max-w-xl rounded-md border border-oxblood/45 bg-panel p-7 shadow-2xl">
+            {(() => { const branch = branches.find((item) => item.id === selectedBranch); return branch ? <><div className="rule-label text-oxblood">Investigation branch · add to dossier</div><h2 className="mt-3 font-serif text-3xl text-parchment">{branch.title}</h2><p className="mt-4 text-sm leading-relaxed text-parchment-dim">{branch.text}</p><div className="mt-4 rounded-sm border border-line-soft bg-ink-2 p-3"><div className="font-mono text-[8px] uppercase tracking-[0.12em] text-brass">Working document</div><p className="mt-1 text-xs text-parchment">{branch.artifact}</p></div></> : null; })()}
+            <button onClick={() => setSelectedBranch(null)} className="mt-6 rounded-sm bg-brass px-5 py-2 font-mono text-[9px] uppercase tracking-[0.12em] text-ink">Return to the case</button>
+          </div>
+        </div>
+      )}
+
+      {activeCutscene && (
+        <CaseCutscene
+          scene={activeCutscene}
+          index={cutsceneIndex ?? 0}
+          count={caseScenes.length}
+          onPrevious={() => setCutsceneIndex((index) => nextSceneIndex(index ?? 0, -1, cutsceneScenes.length))}
+          onContinue={() => {
+            const next = (cutsceneIndex ?? 0) + 1;
+            if (next >= cutsceneScenes.length) {
+              setCutsceneIndex(null);
+              if (cutsceneReturn === "debrief") onFinish();
+              return;
+            }
+            setCutsceneIndex(next);
+          }}
+          onClose={() => {
+            setCutsceneIndex(null);
+            if (cutsceneReturn === "debrief") onFinish();
+          }}
+        />
+      )}
+
+      {npc && !station && !activeCutscene && !selectedBranch && (
         <div className="absolute inset-0 z-40 overflow-y-auto bg-ink/92 px-4 py-6 backdrop-blur-sm sm:px-8">
           <div key={npc.id} className="fade-rise">
             <NpcDialogue
               npc={npc}
               run={run}
               found={findingsFromFlags(run.flags).map((item) => item.id)}
-              onFind={onFinding}
+              onFind={onFindingWithCue}
               onClose={closeNpc}
             />
           </div>
@@ -452,7 +599,7 @@ export default function World({
       )}
 
       {/* Station panels */}
-      {station && (
+      {station && !activeCutscene && !selectedBranch && (
         <div className="absolute inset-0 z-40 overflow-y-auto bg-ink/92 px-4 py-6 backdrop-blur-sm sm:px-8">
           <div key={station} className="fade-rise">
             {station === "library" && (

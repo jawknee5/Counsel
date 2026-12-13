@@ -311,6 +311,10 @@ export interface ScenarioPack {
   arrestSummary: string;
   facts: string[];
   evidence: EvidenceItem[];
+  /** Extracted upload text, retained as source context for the custom case. */
+  sourceMaterial?: string;
+  /** Campaign based on a source-document folder. */
+  campaignId?: string;
   prosecutor: string;
   prosecutionOffer: string;
   defenseTheory: string;

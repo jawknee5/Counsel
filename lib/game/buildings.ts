@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { sealTexture, signTexture, surface } from "./textures";
 import { buildStreet } from "./street";
+import { buildFacade } from "./architecture";
 
 export const LOCATION_LABEL: Record<LocationId, string> = {
   town: "Town square",
@@ -59,6 +60,85 @@ export interface CharacterRig {
   leftArm: THREE.Group;
   rightArm: THREE.Group;
   torso: THREE.Group;
+  eyes: THREE.Mesh[];
+  mouth: THREE.Mesh;
+  brows: THREE.Mesh[];
+}
+
+function addCaseBoard(parent: THREE.Object3D, x: number, y: number, z: number): void {
+  const wood = new THREE.MeshStandardMaterial({ color: 0x3a2c25, roughness: 0.86 });
+  const cork = new THREE.MeshStandardMaterial({ color: 0x725443, roughness: 1 });
+  const paper = new THREE.MeshStandardMaterial({ color: 0xd4cbb5, roughness: 0.92 });
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 0.18), wood);
+  frame.position.set(x, y, z);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(3.14, 1.94, 0.05), cork);
+  board.position.set(x, y, z + 0.11);
+  parent.add(frame, board);
+  for (const [px, py] of [[-0.75, 0.42], [0.66, 0.36], [-0.18, -0.47]] as const) {
+    const note = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.55), paper);
+    note.position.set(x + px, y + py, z + 0.15);
+    parent.add(note);
+  }
+  const thread = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.15, 5), new THREE.MeshStandardMaterial({ color: 0x8a3a34 }));
+  thread.rotation.z = -0.62;
+  thread.position.set(x + 0.12, y - 0.05, z + 0.17);
+  parent.add(thread);
+}
+
+function smoothBuilding(parent: THREE.Object3D, x: number, z: number, width: number, depth: number, height: number, wallColor: number, roofColor: number, roof: "hip" | "flat" | "gable" = "hip"): void {
+  const wall = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.84 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.9 });
+  const foundation = new THREE.Mesh(new THREE.BoxGeometry(width + 1.2, 0.45, depth + 1.2), new THREE.MeshStandardMaterial({ color: 0x34353a, roughness: 0.92 }));
+  foundation.position.set(x, 0.23, z);
+  parent.add(foundation);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wall);
+  body.position.set(x, height / 2 + 0.45, z);
+  parent.add(body);
+
+  if (roof === "flat") {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(width + 0.8, 0.48, depth + 0.8), roofMat);
+    cap.position.set(x, height + 0.7, z);
+    parent.add(cap);
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(width + 0.95, 0.35, 0.35), roofMat);
+    parapet.position.set(x, height + 1.05, z - depth * 0.33);
+    parent.add(parapet);
+  } else {
+    const roofShape = new THREE.Shape();
+    roofShape.moveTo(-width * 0.58, 0);
+    roofShape.lineTo(width * 0.58, 0);
+    roofShape.lineTo(0, height * 0.36);
+    roofShape.closePath();
+    const geometry = new THREE.ExtrudeGeometry(roofShape, { depth: depth + 0.9, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.08, bevelThickness: 0.08 });
+    geometry.translate(0, height + 0.45, -depth / 2 - 0.45);
+    const roofMesh = new THREE.Mesh(geometry, roofMat);
+    roofMesh.castShadow = true;
+    roofMesh.receiveShadow = true;
+    parent.add(roofMesh);
+  }
+
+  const windowMat = new THREE.MeshStandardMaterial({ color: 0x273b4b, roughness: 0.22, metalness: 0.12, emissive: 0x17232e, emissiveIntensity: 0.22 });
+  const windowCount = Math.max(2, Math.floor(width / 4));
+  for (let i = 0; i < windowCount; i += 1) {
+    const wx = x - width * 0.36 + i * (width * 0.72 / Math.max(1, windowCount - 1));
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.75, 0.16), new THREE.MeshStandardMaterial({ color: 0x352c2b, roughness: 0.8 }));
+    frame.position.set(wx, Math.max(1.5, height * 0.58), z - depth / 2 - 0.09);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 1.42), windowMat);
+    glass.position.set(wx, frame.position.y, z - depth / 2 - 0.18);
+    parent.add(frame, glass);
+  }
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.1, 0.22), new THREE.MeshStandardMaterial({ color: 0x31251f, roughness: 0.78 }));
+  door.position.set(x + width * 0.25, 2.0, z - depth / 2 - 0.14);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.22, 1.0), new THREE.MeshStandardMaterial({ color: 0x343840, roughness: 0.78 }));
+  canopy.position.set(door.position.x, 3.65, door.position.z - 0.25);
+  parent.add(door, canopy);
+
+  const step = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.24, 0.9), new THREE.MeshStandardMaterial({ color: 0x676268, roughness: 0.92 }));
+  step.position.set(door.position.x, 0.45, door.position.z - 0.48);
+  parent.add(step);
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(width * 0.82, 0.24, 1.1), new THREE.MeshStandardMaterial({ color: 0x653a3c, roughness: 0.8 }));
+  awning.position.set(x, height * 0.68, z - depth / 2 - 0.45);
+  parent.add(awning);
 }
 
 export interface BuiltWorld {
@@ -286,9 +366,7 @@ function buildTown(scene: THREE.Scene): {
   court.position.set(0, 0, -38);
   town.add(court);
 
-  addBox(court, 34, 1.2, 22, textured("stone", 8, 4), 0, 0.6, 0);
-  addBox(court, 30, 10, 18, textured("stone", 6, 4), 0, 6.2, 0);
-  addBox(court, 31, 0.8, 19, textured("stone", 6, 4), 0, 11.6, 0);
+  court.add(buildFacade({ width: 31, depth: 18, height: 10.2, wall: 0x867f73, roof: 0x383b43, trim: 0xc0b29a, style: "civic" }));
 
   // Facade windows
   const windowMat = new THREE.MeshBasicMaterial({ color: 0x25333a });
@@ -334,9 +412,7 @@ function buildTown(scene: THREE.Scene): {
   library.position.set(-40, 0, -2);
   town.add(library);
 
-  addBox(library, 20, 8, 14, textured("brick", 7, 3), 0, 4, 0);
-  addBox(library, 21, 0.7, 15, textured("stone", 6, 2), 0, 8.35, 0);
-  addBox(library, 1.6, 0.5, 6, textured("stone", 2, 1), 10.3, 0.25, 0);
+  library.add(buildFacade({ width: 20, depth: 14, height: 7.8, wall: 0x704a3e, roof: 0x40383a, trim: 0xb4a48d, style: "brick", rotation: -Math.PI / 2, doorOffsetX: 0 }));
 
   const libGlass = new THREE.MeshBasicMaterial({ color: 0x31454b });
   for (const wz of [-4.2, 4.2]) {
@@ -362,15 +438,7 @@ function buildTown(scene: THREE.Scene): {
   home.position.set(40, 0, 2);
   town.add(home);
 
-  addBox(home, 14, 5.4, 10, textured("siding", 6, 3), 0, 2.7, 0);
-  const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(10.3, 3.6, 4),
-    textured("brick", 4, 1, 0x6b6257),
-  );
-  roof.position.y = 7.1;
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.z = 0.72;
-  home.add(roof);
+  home.add(buildFacade({ width: 14, depth: 10, height: 5.4, wall: 0x777b71, roof: 0x514543, trim: 0xb2a58d, style: "residential", rotation: Math.PI / 2, doorOffsetX: 0 }));
   addBox(home, 0.3, 4.2, 2.4, lambert(0x51372a), -7.05, 2.2, 0);
   addBox(home, 3, 0.3, 4, textured("wood", 2, 2), -8.4, 0.2, 0);
   const homeGlass = new THREE.MeshBasicMaterial({ color: 0x31454b });
@@ -391,7 +459,7 @@ function buildTown(scene: THREE.Scene): {
     radius: 4.5,
   });
 
-  // Storefront and service doors. Every building can be walked into.
+  // Story locations unlock as the player verifies leads and moves through discovery.
   interactables.push(
     {
       id: "door-diner",
@@ -432,22 +500,23 @@ function buildTown(scene: THREE.Scene): {
   );
 
   // Street furniture
-  tree(-18, -18, 1.1, town);
-  tree(19, -20, 1.25, town);
-  tree(-22, 16, 1.0, town);
-  tree(24, 18, 1.15, town);
-  tree(-54, 18, 1.3, town);
-  tree(56, -14, 1.2, town);
-  tree(-56, -18, 1.1, town);
+  for (const [x, z, scale] of [
+    [-18, -18, 1.1], [19, -20, 1.25], [-22, 16, 1.0], [24, 18, 1.15], [-54, 18, 1.3], [56, -14, 1.2], [-56, -18, 1.1],
+  ] as const) {
+    tree(x, z, scale, town);
+    const radius = 0.38 * scale;
+    colliders.push({ minX: x - radius, maxX: x + radius, minZ: z - radius, maxZ: z + radius });
+  }
 
-  lamp(-13, 12, town);
-  lamp(13, 12, town);
-  lamp(-13, -16, town);
-  lamp(13, -16, town);
+  for (const [x, z] of [[-13, 12], [13, 12], [-13, -16], [13, -16]] as const) {
+    lamp(x, z, town);
+    colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22 });
+  }
 
-  car(-22, 14, 0x5c4a3a, town);
-  car(24, 12, 0x3d4c58, town);
-  car(-26, -20, 0x4a4a44, town);
+  for (const [x, z, colour] of [[-22, 14, 0x5c4a3a], [24, 12, 0x3d4c58], [-26, -20, 0x4a4a44]] as const) {
+    car(x, z, colour, town);
+    colliders.push({ minX: x - 1.2, maxX: x + 1.2, minZ: z - 2.1, maxZ: z + 2.1 });
+  }
 
   // Benches
   for (const [bx, bz, rot] of [
@@ -463,7 +532,9 @@ function buildTown(scene: THREE.Scene): {
     bench.position.set(bx, 0, bz);
     bench.rotation.y = rot;
     town.add(bench);
-    colliders.push({ minX: bx - 1.5, maxX: bx + 1.5, minZ: bz - 0.6, maxZ: bz + 0.6 });
+    const halfX = Math.abs(Math.cos(rot)) * 1.5 + Math.abs(Math.sin(rot)) * 0.55;
+    const halfZ = Math.abs(Math.sin(rot)) * 1.5 + Math.abs(Math.cos(rot)) * 0.55;
+    colliders.push({ minX: bx - halfX, maxX: bx + halfX, minZ: bz - halfZ, maxZ: bz + halfZ });
   }
 
   // Hills and clouds
@@ -1176,6 +1247,7 @@ function buildCourtInterior(): InteriorSpec {
     exit,
     colliders: roomColliders(0, 600, [
       [0, -10.0, 6.0, 2.0],
+      [0, -9.6, 5.2, 1.2],
       [-6.4, -6.4, 1.6, 1.6],
       [0, -3.4, 3.1, 1.0],
       [6.4, -3.0, 1.4, 0.9],
@@ -1190,6 +1262,8 @@ function buildCourtInterior(): InteriorSpec {
       [3.9, 9.4, 2.4, 1.0],
       [4.8, 1.2, 1.9, 1.0],
       [-4.8, 1.2, 1.9, 1.0],
+      [-4.8, 1.2, 2.0, 1.1],
+      [4.8, 1.2, 2.0, 1.1],
       [0, -1.0, 0.95, 0.65],
       [9.65, -6.2, 0.45, 0.45],
       [7.2, 10.6, 0.7, 0.4],
@@ -1270,13 +1344,17 @@ function buildDinerInterior(): InteriorSpec {
     bounds: { minX: -8.4, maxX: 8.4, minZ: 894.6, maxZ: 905.4 },
     exit,
     colliders: roomColliders(0, 900, [
-      [0, -3.2, 6.0, 0.65],
+      [0, -3.2, 6.0, 0.7],
       [-4.2, -2.1, 0.36, 0.36],
       [-1.6, -2.1, 0.36, 0.36],
       [1.6, -2.1, 0.36, 0.36],
       [4.2, -2.1, 0.36, 0.36],
-      [6.4, 1.2, 1.0, 4.2],
       [-7.6, 3.4, 0.6, 0.4],
+      [-4.8, -3.2, 0.9, 0.6],
+      [-4.0, -0.2, 0.5, 0.35],
+      [0, -0.2, 0.5, 0.35],
+      [4.0, -0.2, 0.5, 0.35],
+      [6.4, 1.2, 1.2, 4.4],
     ]),
   };
 }
@@ -1352,6 +1430,12 @@ function buildMarketInterior(): InteriorSpec {
       [-5.0, 3.4, 1.7, 0.6],
       [6.2, 4.6, 0.75, 0.75],
       [0, -6.3, 3.5, 0.5],
+      [0, -3.4, 0.7, 2.7],
+      [-5.0, 3.4, 1.9, 0.8],
+      [-4.8, -3.6, 0.8, 0.6],
+      [4.8, -3.6, 0.8, 0.6],
+      [-4.8, -3.6, 0.8, 0.6],
+      [4.8, -3.6, 0.8, 0.6],
     ]),
   };
 }
@@ -1399,9 +1483,21 @@ function buildPoliceInterior(): InteriorSpec {
   }
 
   addBox(group, 2.2, 0.1, 0.5, new THREE.MeshBasicMaterial({ color: 0xf2f0e2 }), 0, 3.7, 0.4);
-  const policeLight = new THREE.PointLight(0xeef2f0, 30, 16, 1.6);
-  policeLight.position.set(0, 3.2, 0.6);
+  const policeLight = new THREE.PointLight(0xaabbd4, 20, 14, 1.8);
+  policeLight.position.set(-3.8, 3.15, -2.7);
   group.add(policeLight);
+  const evidenceLamp = new THREE.PointLight(0xffc77d, 12, 7, 2);
+  evidenceLamp.position.set(3.8, 2.8, 2.8);
+  group.add(evidenceLamp);
+  addCaseBoard(group, -4.1, 2.5, -5.72);
+  const filingCabinet = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 0.72), new THREE.MeshStandardMaterial({ color: 0x3e4951, metalness: 0.42, roughness: 0.58 }));
+  filingCabinet.position.set(-5.45, 1.2, -2.9);
+  group.add(filingCabinet);
+  for (let drawer = 0; drawer < 3; drawer += 1) {
+    const pull = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshStandardMaterial({ color: 0xb5a170, metalness: 0.65, roughness: 0.35 }));
+    pull.position.set(-5.45, 0.48 + drawer * 0.7, -3.28);
+    group.add(pull);
+  }
 
   const exit: Interactable = {
     id: "exit-police",
@@ -1423,6 +1519,9 @@ function buildPoliceInterior(): InteriorSpec {
       [4.6, 2.4, 1.5, 0.45],
       [-5.6, -3.6, 0.5, 0.4],
       [5.2, -3.6, 1.0, 0.35],
+      [0, -1.6, 2.9, 0.75],
+      [-5.45, -2.9, 0.9, 0.55],
+      [5.9, 5.75, 1.2, 0.5],
     ]),
   };
 }
@@ -1486,9 +1585,23 @@ function buildMotelInterior(): InteriorSpec {
     3.52,
     1.0,
   );
-  const motelLight = new THREE.PointLight(0xffe0b0, 30, 14, 1.6);
+  const motelLight = new THREE.PointLight(0xffcc83, 19, 13, 1.8);
   motelLight.position.set(0, 3.2, 1.0);
   group.add(motelLight);
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.72, 12), new THREE.MeshStandardMaterial({ color: 0x51413a, roughness: 0.68 }));
+  lampBase.position.set(-5.2, 1.12, 2.2);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.5, 12), new THREE.MeshStandardMaterial({ color: 0x9b7655, roughness: 0.86, emissive: 0x4b2416, emissiveIntensity: 0.25 }));
+  shade.position.set(-5.2, 1.75, 2.2);
+  group.add(lampBase, shade);
+  const deskFiles = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 1.0), new THREE.MeshStandardMaterial({ color: 0xb7a98c, roughness: 0.96 }));
+  deskFiles.position.set(1.0, 1.02, -2.0);
+  group.add(deskFiles);
+  const curtainMat = new THREE.MeshStandardMaterial({ color: 0x67444a, roughness: 0.98, side: THREE.DoubleSide });
+  for (const side of [-1, 1]) {
+    const curtain = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.7), curtainMat);
+    curtain.position.set(side * 2.85, 2.2, 4.62);
+    group.add(curtain);
+  }
 
   const exit: Interactable = {
     id: "exit-motel",
@@ -1510,6 +1623,11 @@ function buildMotelInterior(): InteriorSpec {
       [4.4, 1.0, 0.65, 0.65],
       [-6.0, 3.9, 0.4, 0.4],
       [5.9, 3.4, 0.6, 0.45],
+      [0, -2.0, 2.5, 0.7],
+      [-4.4, 1.0, 0.8, 0.8],
+      [4.4, 1.0, 0.8, 0.8],
+      [-6.0, 3.9, 0.6, 0.6],
+      [5.9, 3.4, 0.8, 0.8],
     ]),
   };
 }
@@ -1544,44 +1662,98 @@ const DEFAULT_PALETTE: CharacterPalette = {
 
 export function buildCharacter(palette: CharacterPalette = DEFAULT_PALETTE): CharacterRig {
   const group = new THREE.Group();
-  const suit = lambert(palette.suit);
-  const shirt = lambert(palette.shirt);
-  const skin = lambert(palette.skin);
-  const hair = lambert(palette.hair);
-  const shoe = lambert(0x14171a);
-  const tie = lambert(palette.tie);
-  const legs = lambert(palette.legs);
+  const suit = new THREE.MeshStandardMaterial({ color: palette.suit, roughness: 0.82 });
+  const shirt = new THREE.MeshStandardMaterial({ color: palette.shirt, roughness: 0.75 });
+  const skin = new THREE.MeshStandardMaterial({ color: palette.skin, roughness: 0.88 });
+  const hair = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.94 });
+  const shoe = new THREE.MeshStandardMaterial({ color: 0x14171a, roughness: 0.65 });
+  const tie = new THREE.MeshStandardMaterial({ color: palette.tie, roughness: 0.66 });
+  const legs = new THREE.MeshStandardMaterial({ color: palette.legs, roughness: 0.88 });
 
   const torso = new THREE.Group();
-  addBox(torso, 0.62, 0.78, 0.34, suit, 0, 1.28, 0);
-  addBox(torso, 0.26, 0.62, 0.06, shirt, 0, 1.34, 0.18);
-  addBox(torso, 0.1, 0.5, 0.05, tie, 0, 1.28, 0.21);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.31, 0.58, 5, 12), suit);
+  body.position.set(0, 1.32, 0);
+  body.castShadow = true;
+  torso.add(body);
+  const shirtFront = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.43, 4, 10), shirt);
+  shirtFront.position.set(0, 1.34, 0.24);
+  torso.add(shirtFront);
+  const tieKnot = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), tie);
+  tieKnot.position.set(0, 1.62, 0.29);
+  torso.add(tieKnot);
+  const tieTail = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.34, 8), tie);
+  tieTail.position.set(0, 1.42, 0.28);
+  torso.add(tieTail);
   group.add(torso);
 
-  addBox(group, 0.34, 0.34, 0.32, skin, 0, 1.82, 0);
-  addBox(group, 0.37, 0.12, 0.35, hair, 0, 1.98, 0);
-  addBox(group, 0.37, 0.1, 0.06, hair, 0, 1.89, -0.15);
-  addBox(group, 0.07, 0.09, 0.06, lambert(0x1a1410), -0.15, 1.79, 0.14);
-  addBox(group, 0.07, 0.09, 0.06, lambert(0x1a1410), 0.15, 1.79, 0.14);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 14), skin);
+  head.position.set(0, 1.91, 0.015);
+  head.scale.set(0.88, 1.12, 0.92);
+  head.castShadow = true;
+  group.add(head);
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.255, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hair);
+  hairCap.position.set(0, 2.01, -0.015);
+  group.add(hairCap);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x241c17, roughness: 0.5 });
+  const eyes = [-0.085, 0.085].map((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8), eyeMat);
+    eye.position.set(ex, 1.94, 0.228);
+    group.add(eye);
+    return eye;
+  });
+  const browMat = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.92 });
+  const brows = [-0.085, 0.085].map((ex) => {
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.09, 3, 6), browMat);
+    brow.position.set(ex, 2.005, 0.225);
+    brow.rotation.z = ex < 0 ? -0.08 : 0.08;
+    group.add(brow);
+    return brow;
+  });
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.075, 3, 6), new THREE.MeshStandardMaterial({ color: 0x583c38, roughness: 0.85 }));
+  mouth.position.set(0, 1.835, 0.231);
+  group.add(mouth);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.2, 12), skin);
+  neck.position.y = 1.7;
+  group.add(neck);
   if (palette.cap) {
-    addBox(group, 0.4, 0.1, 0.36, lambert(0x1c2733), 0, 2.02, 0);
-    addBox(group, 0.34, 0.04, 0.16, lambert(0x1c2733), 0, 1.98, 0.24);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1c2733, roughness: 0.8 }));
+    cap.position.set(0, 2.04, 0);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.035, 18), cap.material);
+    brim.position.set(0, 2.0, 0.04);
+    group.add(cap, brim);
   }
   if (palette.longHair) {
-    addBox(group, 0.4, 0.44, 0.14, hair, 0, 1.72, -0.2);
-    addBox(group, 0.08, 0.34, 0.22, hair, -0.22, 1.78, -0.05);
-    addBox(group, 0.08, 0.34, 0.22, hair, 0.22, 1.78, -0.05);
+    const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.43, 4, 10), hair);
+    backHair.position.set(0, 1.7, -0.17);
+    const leftHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.28, 4, 8), hair);
+    leftHair.position.set(-0.2, 1.72, -0.02);
+    const rightHair = leftHair.clone();
+    rightHair.position.x = 0.2;
+    group.add(backHair, leftHair, rightHair);
   }
   if (palette.glasses) {
-    addBox(group, 0.11, 0.06, 0.02, lambert(0x161a1c), -0.09, 1.82, 0.17);
-    addBox(group, 0.11, 0.06, 0.02, lambert(0x161a1c), 0.09, 1.82, 0.17);
-    addBox(group, 0.06, 0.02, 0.02, lambert(0x161a1c), 0, 1.82, 0.17);
+    const frame = new THREE.MeshStandardMaterial({ color: 0x161a1c, roughness: 0.4, metalness: 0.45 });
+    for (const ex of [-0.09, 0.09]) {
+      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 16), frame);
+      lens.position.set(ex, 1.94, 0.242);
+      group.add(lens);
+    }
+    const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.08, 6), frame);
+    bridge.rotation.z = Math.PI / 2;
+    bridge.position.set(0, 1.94, 0.245);
+    group.add(bridge);
   }
   if (palette.apron) {
-    addBox(group, 0.46, 0.74, 0.04, lambert(palette.apron), 0, 1.18, 0.19);
+    const apron = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.42, 4, 10), new THREE.MeshStandardMaterial({ color: palette.apron, roughness: 0.92 }));
+    apron.scale.set(1, 1, 0.16);
+    apron.position.set(0, 1.22, 0.265);
+    group.add(apron);
   }
   if (palette.robe) {
-    addBox(group, 0.86, 1.1, 0.46, suit, 0, 0.68, 0);
+    const robe = new THREE.Mesh(new THREE.CapsuleGeometry(0.43, 0.9, 5, 12), suit);
+    robe.scale.set(1, 1, 0.8);
+    robe.position.y = 0.82;
+    group.add(robe);
   }
   if (palette.scale) group.scale.setScalar(palette.scale);
 
@@ -1595,10 +1767,14 @@ export function buildCharacter(palette: CharacterPalette = DEFAULT_PALETTE): Cha
   ): THREE.Group {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
-    const mesh = box(thickness, length, thickness, material, 0, -length / 2, 0);
+    const radius = thickness * 0.48;
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.08, length - radius * 2), 5, 10), material);
+    mesh.position.y = -length / 2;
+    mesh.castShadow = true;
     pivot.add(mesh);
     if (endMaterial) {
-      const end = box(thickness * 1.05, thickness * 1.1, thickness * 1.3, endMaterial, 0, -length + thickness * 0.2, 0.06);
+      const end = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.86, 10, 8), endMaterial);
+      end.position.set(0, -length + radius * 0.8, 0.035);
       pivot.add(end);
     }
     group.add(pivot);
@@ -1610,9 +1786,16 @@ export function buildCharacter(palette: CharacterPalette = DEFAULT_PALETTE): Cha
   const leftArm = limb(-0.4, 1.6, 0.64, 0.17, suit, skin);
   const rightArm = limb(0.4, 1.6, 0.64, 0.17, suit, skin);
 
+  const shoes = new THREE.MeshStandardMaterial({ color: 0x191a1c, roughness: 0.48 });
+  for (const sx of [-0.17, 0.17]) {
+    const shoeMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), shoes);
+    shoeMesh.scale.set(1.35, 0.58, 1.85);
+    shoeMesh.position.set(sx, 0.06, 0.07);
+    group.add(shoeMesh);
+  }
   group.add(fakeShadow(0.55));
 
-  return { group, torso, leftLeg, rightLeg, leftArm, rightArm };
+  return { group, torso, leftLeg, rightLeg, leftArm, rightArm, eyes, mouth, brows };
 }
 
 export function buildWorld(scene: THREE.Scene): BuiltWorld {

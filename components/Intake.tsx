@@ -1,11 +1,11 @@
 "use client";
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChargeCategory, CourtLevel, RunConfig, TrialMode } from "@/lib/types";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/types";
 import { STATES } from "@/lib/states";
 import { matchPack, packsFor, ALL_PACKS } from "@/lib/scenarios";
 import { detectMatter, matchMatter, type CustomInput, type ExtractedFile } from "@/lib/custom";
+import { CAMPAIGNS, type CampaignId } from "@/lib/campaigns";
 import { Panel, Rule, Wordmark } from "./ui";
 
 const STEPS = ["Jurisdiction", "Method", "Case", "Review"];
@@ -34,6 +34,7 @@ export default function Intake({
   } | null>(null);
   const [query, setQuery] = useState("");
   const [selectedPackId, setSelectedPackId] = useState<string>("");
+  const [campaignId, setCampaignId] = useState<CampaignId | null>(null);
   const [customFiles, setCustomFiles] = useState<ExtractedFile[]>([]);
   const [clientName, setClientName] = useState("");
   const [notes, setNotes] = useState("");
@@ -42,10 +43,9 @@ export default function Intake({
   const dragDepth = useRef(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
-  const [pickerNote, setPickerNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dropZoneRef = useRef<HTMLDivElement | null>(null);
-  const fileLimit = 12;
+  const fileLimit = 25;
   const fileSlotsLeft = Math.max(0, fileLimit - customFiles.length);
 
   // A file dropped outside the upload box would make the browser open it and
@@ -65,7 +65,7 @@ export default function Intake({
 
     function onDrop(event: DragEvent) {
       if (!hasFiles(event)) return;
-      // The box must keep the browser's own drop, which fills the file input.
+      // The box handles its own drop via its onDrop handler.
       const target = event.target as Node | null;
       if (target && dropZoneRef.current?.contains(target)) return;
       event.preventDefault();
@@ -101,63 +101,43 @@ export default function Intake({
   function begin() {
     const config: RunConfig = {
       studentName: student.trim(),
-      stateId,
+      stateId: campaignId ? (campaignId === "fernley" ? "nv" : "ca") : stateId,
       mode,
       requestedCharge: query.trim() || notes.trim(),
-      category,
+      category: campaignId === "fernley" ? "assault" : campaignId === "garcia-perla" ? "drug" : category,
       packId: mode === "specific" && activePack ? activePack.id : "",
       proSe,
       court,
       trial,
     };
     if (mode === "custom") {
-      onBegin(config, {
-        files: customFiles,
-        category,
-        matterType,
-        clientName,
-        notes,
-        state,
-      });
+      if (campaignId) {
+        onBegin({ ...config, mode: "specific" }, {
+          files: [],
+          category: campaignId === "fernley" ? "assault" : "drug",
+          campaignId,
+          matterType: "",
+          clientName: "",
+          notes: "",
+          state: STATES.find((item) => item.id === (campaignId === "fernley" ? "nv" : "ca")) ?? state,
+        });
+        return;
+      }
+      onBegin(config, { files: customFiles, category, matterType, clientName, notes, state });
       return;
     }
     onBegin(config);
-  }
-
-  // Open the browser's file window. showPicker() is the direct way; some
-  // browsers refuse it, so fall back to a plain click on the input.
-  function openFilePicker() {
-    const input = fileInputRef.current;
-    if (!input) return;
-    setPickerNote(null);
-    try {
-      input.showPicker();
-      return;
-    } catch {
-      // Not allowed here. Try the older path below.
-    }
-    try {
-      input.click();
-    } catch {
-      // Keep going: the note below covers a refusal that stays silent.
-    }
-    if (typeof window !== "undefined" && window.self !== window.top) {
-      setPickerNote(
-        "This frame blocks the browser file window. Open the site in its own tab, or drag the files onto the box.",
-      );
-    }
   }
 
   async function handleFiles(list: FileList | null) {
     if (!list || list.length === 0 || uploading) return;
     setUploadError(null);
     setUploadNote(null);
-    setPickerNote(null);
 
     const requested = Array.from(list);
     const remaining = fileLimit - customFiles.length;
     if (remaining <= 0) {
-      setUploadError("The case file is full (12 files). Remove a file to add another.");
+      setUploadError("The case file is full (25 files). Remove a file to add another.");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -195,6 +175,7 @@ export default function Intake({
           kind: "document" | "image" | "other";
           text: string;
           size: number;
+          error?: string;
         }>;
       };
       const candidates: ExtractedFile[] = data.files.map((item, index) => ({
@@ -216,10 +197,14 @@ export default function Intake({
       const accepted = uniqueNew.slice(0, remaining);
       setCustomFiles((current) => [...current, ...accepted].slice(0, fileLimit));
 
+      const failures = accepted.filter((file) => file.error);
+      if (failures.length > 0) {
+        setUploadError(failures.map((file) => `${file.name}: ${file.error}`).join(" "));
+      }
       const skipped = requested.length - accepted.length;
       if (skipped > 0) {
         setUploadNote(
-          `${skipped} ${skipped === 1 ? "file was" : "files were"} skipped: duplicates or the 12-file limit.`,
+          `${skipped} ${skipped === 1 ? "file was" : "files were"} skipped: duplicates or the 25-file limit.`,
         );
       }
 
@@ -586,12 +571,54 @@ export default function Intake({
 
             {mode === "custom" ? (
               <div className="mt-6 grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+                <div className="lg:col-span-2 flex flex-wrap gap-2">
+                  <button onClick={() => setCampaignId(null)} className={`rounded-full border px-4 py-2 text-xs ${campaignId === null ? "border-brass bg-brass/10 text-brass" : "border-line-soft text-muted"}`}>My uploads</button>
+                  {CAMPAIGNS.map((campaign) => (
+                    <button key={campaign.id} onClick={() => setCampaignId(campaign.id)} className={`rounded-full border px-4 py-2 text-xs ${campaignId === campaign.id ? "border-brass bg-brass/10 text-brass" : "border-line-soft text-muted"}`}>{campaign.title}</button>
+                  ))}
+                </div>
+                {campaignId && (
+                  <div className="lg:col-span-2 rounded-sm border border-brass/30 bg-brass/[0.04] p-4">
+                    <div className="font-serif text-xl text-parchment">{CAMPAIGNS.find((item) => item.id === campaignId)?.title}</div>
+                    <p className="mt-1 text-[11px] text-brass/90">{CAMPAIGNS.find((item) => item.id === campaignId)?.subtitle}</p>
+                    <p className="mt-2 text-sm leading-relaxed text-parchment-dim">{CAMPAIGNS.find((item) => item.id === campaignId)?.introduction}</p>
+                    <button onClick={() => setStep(3)} className="mt-4 rounded-sm bg-brass px-5 py-2.5 text-sm font-medium text-ink">Start this campaign</button>
+                  </div>
+                )}
                 <div>
                   <div
                     ref={dropZoneRef}
-                    role="button"
-                    tabIndex={-1}
-                    aria-label="Upload case files"
+                    onDragEnter={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (uploading || fileSlotsLeft === 0) return;
+                      dragDepth.current += 1;
+                      setDragging(true);
+                    }}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (uploading || fileSlotsLeft === 0) {
+                        if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+                        return;
+                      }
+                      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+                      setDragging(true);
+                    }}
+                    onDragLeave={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      dragDepth.current = Math.max(0, dragDepth.current - 1);
+                      if (dragDepth.current === 0) setDragging(false);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      dragDepth.current = 0;
+                      setDragging(false);
+                      if (uploading || fileSlotsLeft === 0) return;
+                      void handleFiles(event.dataTransfer.files);
+                    }}
                     className={`relative mt-4 block rounded-md border border-dashed p-6 text-center transition focus-within:border-brass/70 ${
                       dragging
                         ? "border-brass bg-brass/[0.09]"
@@ -600,9 +627,6 @@ export default function Intake({
                           : "border-line hover:border-brass/50"
                     }`}
                   >
-                    {/* The real file input covers the box. A click lands on the
-                        input, so the system picker opens, and a dropped file is
-                        taken by the input itself. */}
                     <input
                       ref={fileInputRef}
                       id="custom-files"
@@ -610,31 +634,12 @@ export default function Intake({
                       multiple
                       disabled={uploading || fileSlotsLeft === 0}
                       aria-label="Choose case files"
-                      className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                      className="sr-only"
                       onChange={(event) => void handleFiles(event.target.files)}
-                      onDragEnter={() => {
-                        if (uploading || fileSlotsLeft === 0) return;
-                        dragDepth.current += 1;
-                        setDragging(true);
-                      }}
-                      onDragOver={() => {
-                        if (uploading || fileSlotsLeft === 0) return;
-                        setDragging(true);
-                      }}
-                      onDragLeave={() => {
-                        dragDepth.current = Math.max(0, dragDepth.current - 1);
-                        if (dragDepth.current === 0) setDragging(false);
-                      }}
-                      onDrop={() => {
-                        dragDepth.current = 0;
-                        setDragging(false);
-                      }}
                     />
-                    {/* A label, so the box opens the file window even when a
-                        script click is refused. */}
                     <label
                       htmlFor="custom-files"
-                      className="relative z-20 block cursor-pointer font-serif text-lg text-parchment"
+                      className="block cursor-pointer font-serif text-lg text-parchment"
                     >
                       {uploading
                         ? "Reading your files…"
@@ -646,47 +651,31 @@ export default function Intake({
                     </label>
                     <div className="mt-1 text-[11px] leading-relaxed text-muted">
                       {fileSlotsLeft === 0
-                        ? "Remove a file to add another. The limit is 12 files."
-                        : `PDF, DOCX, TXT, MD, CSV, HTML, RTF and photos. ${fileSlotsLeft} ${fileSlotsLeft === 1 ? "slot" : "slots"} left, 50 MB each.`}
+                        ? "Remove a file to add another. The limit is 25 files."
+                        : `PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, ZIP, text, code, PNG/JPEG/WebP/GIF/BMP/TIFF photos. HEIC is unsupported. ${fileSlotsLeft} ${fileSlotsLeft === 1 ? "slot" : "slots"} left, 50 MB each.`}
                     </div>
-                    {/* A second way in, in case the browser ignores a click on the
-                        file input itself. */}
-                    <button
-                      type="button"
+                    <label
+                      htmlFor="custom-files"
                       onClick={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        if (uploading) return;
+                        if (uploading) {
+                          event.preventDefault();
+                          return;
+                        }
                         if (fileSlotsLeft === 0) {
+                          event.preventDefault();
                           setUploadError(
                             "The case file is full (12 files). Remove a file to add another.",
                           );
-                          return;
                         }
-                        openFilePicker();
                       }}
-                      className="relative z-20 mt-3 rounded-sm border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-parchment-dim transition hover:border-brass/60 hover:text-parchment"
+                      className={`mt-3 inline-block rounded-sm border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-parchment-dim transition ${
+                        uploading || fileSlotsLeft === 0
+                          ? "cursor-not-allowed opacity-50"
+                          : "cursor-pointer hover:border-brass/60 hover:text-parchment"
+                      }`}
                     >
                       Choose files
-                    </button>
-                    {/* The browser's own control, in case a panel or a browser
-                        will not open the picker from the box. */}
-                    <div className="relative z-20 mt-2 text-[10px] leading-relaxed text-muted/80">
-                      <span className="mr-2">Or use the browser button:</span>
-                      <input
-                        type="file"
-                        multiple
-                        disabled={uploading || fileSlotsLeft === 0}
-                        aria-label="Browser file picker"
-                        onChange={(event) => void handleFiles(event.target.files)}
-                        className="inline-block max-w-full align-middle text-[10px] text-muted file:mr-2 file:cursor-pointer file:rounded-sm file:border file:border-line-soft file:bg-ink-2 file:px-2 file:py-1 file:font-mono file:text-[9px] file:uppercase file:tracking-[0.12em] file:text-parchment-dim hover:file:border-brass/50"
-                      />
-                    </div>
-                    {pickerNote && (
-                      <div className="relative z-20 mt-2 rounded-sm border border-oxblood/40 bg-oxblood/[0.06] px-2 py-1.5 text-left text-[10px] leading-relaxed text-oxblood">
-                        {pickerNote}
-                      </div>
-                    )}
+                    </label>
                   </div>
 
                   {uploadError && (
@@ -715,13 +704,15 @@ export default function Intake({
                               {file.name}
                             </div>
                             <div className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted">
-                              {file.kind} · {" "}
+                              {file.kind} ·{" "}
                               {Math.max(1, Math.round(file.size / 1024))} KB
-                              {file.kind === "document" && file.text
-                                ? ` · ${file.text.length.toLocaleString()} characters read`
-                                : file.kind === "image"
-                                  ? " · photo exhibit"
-                                  : " · name only"}
+                              {file.text
+                                ? ` · ${file.text.length.toLocaleString()} characters read${file.kind === "image" ? " by photo OCR" : ""}`
+                                : file.error
+                                  ? " · extraction failed"
+                                  : file.kind === "image"
+                                    ? " · photo exhibit; no text recognized"
+                                    : " · no extracted text"}
                             </div>
                           </div>
                           <button
@@ -809,13 +800,10 @@ export default function Intake({
                   <Rule className="text-muted">How the file is used</Rule>
                   <ul className="mt-2 space-y-2 text-[11px] leading-relaxed text-muted">
                     <li>
-                      Text from PDFs, DOCX and plain text becomes the facts, the case
-                      theory, and the exhibit list.
+                      Extracted text from supported documents and photo OCR informs the case facts and exhibit list; extraction failures are shown per file.
                     </li>
-                    <li>Photos are filed as exhibits and shown in the case file.</li>
-                    <li>
-                      Files in other formats are kept by name and treated as exhibits.
-                    </li>
+                    <li>Photos are OCR-read where text is visible, filed as exhibits, and shown in the case file.</li>
+                    <li>Unsupported formats are labeled clearly and are not treated as readable facts.</li>
                     <li>The charge and statutes come from {state.name}.</li>
                   </ul>
                   <div className="mt-4 border-t border-line-soft pt-3">
